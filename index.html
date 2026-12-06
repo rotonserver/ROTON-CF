@@ -1311,20 +1311,11 @@
         return (heldBalancesMap.get(keyFor(token.chainId, token.address)) || 0n) > 0n;
       }
 
-      const ROTON_DIRECT_SYMBOLS = new Set(['USDT', 'WBNB', 'WETH', 'ETH', 'USDC', 'BTCB', 'CAKE', 'RRTR']);
-
-      function canUseRoton(token, chainId = token?.chainId) {
-        if (!token || !validAddr(token.poolAddress)) return false;
-        if (chainId !== 56 && chainId !== 137) return false;
-        if (token.isStock || token.useMetaMaskSwap || token.trending) return false;
-        const sym = String(token.symbol || '').trim().toUpperCase();
-        return token.category === 'base' || ROTON_DIRECT_SYMBOLS.has(sym);
-      }
-
       function getEngineLabelForToken(token) {
         if (!token) return '—';
-        if (!canUseRoton(token)) return 'KyberSwap Aggregator';
-        return token.chainId === 137 ? 'RotonRouter (0xa036...26e)' : 'RotonRouter (0.05%)';
+        if (token.chainId === 137 && validAddr(token.poolAddress)) return 'RotonRouter (0xa036...26e)';
+        if (token.chainId === 56 && validAddr(token.poolAddress)) return 'RotonRouter (0.05%)';
+        return 'KyberSwap Aggregator';
       }
 
       const usdPriceMap = {
@@ -1673,8 +1664,8 @@
 
         const prevDstBal = BigInt(await new Contract(normAddr(dstTok.address), ERC20_ABI, pub).balanceOf(normAddr(walletAddress)));
 
-        const useRoton = !forceKyber && canUseRoton(toTok, chainId);
-        const txHash = useRoton
+        const canUseRoton = !forceKyber && chainId !== 4663 && !toTok.isStock && !toTok.useMetaMaskSwap && validAddr(toTok.poolAddress);
+        const txHash = canUseRoton
           ? await executeRotonSwap(chainId, toTok.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei, walletProvider, pub, signer, isSellBack)
           : await executeKyberSwap(chainId, effectiveSrcTok.address, dstTok.address, amountInWei, raw, walletProvider, pub, signer, isSellBack);
 
@@ -2344,7 +2335,7 @@
 
         rows.forEach((t) => {
           const isRh = t.chainId === 4663;
-          const isAgg = !canUseRoton(t);
+          const isAgg = isRh || Boolean(t.isStock) || Boolean(t.useMetaMaskSwap) || !validAddr(t.poolAddress);
           const inWallet = hasTokenInWallet(t);
           const catLabel = t.isStock ? 'STOCK · 24H' : isRh ? 'RH · 24H' : t.trending ? 'CG/TRENDING' : t.category;
           const catColor = t.isStock ? 'text-fuchsia-300' : isRh ? 'text-sky-300' : t.trending ? 'text-cyan-300' : 'text-amber-300';
