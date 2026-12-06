@@ -59,7 +59,7 @@
             Split Modular Execution + 24h Trending Discovery + Stop-Timer Target Exit:
           </div>
           <div class="text-slate-300">
-            • <b>24h Trending Auto-Sync:</b> Discovers live 24h trending tokens on BSC (56), Robinhood (4663), and Tokenised Stocks on Ethereum (1) without requiring pre-held balances.<br />
+            • <b>24h Trending Auto-Sync:</b> Discovers live 24h trending tokens on BSC (56), Robinhood (4663), and Tokenised Stocks on BSC (56) without requiring pre-held balances.<br />
             • <b>Stage 1A / 1B (BSC Base &amp; 24h Non-Base):</b> Routes V2 swaps through <span class="font-mono text-amber-300">RotonRouter</span> using top 24h trending tokens.<br />
             • <b>Stage 2A (Polygon Forex Enroute):</b> Uses upgraded <span class="font-mono text-purple-300">RotonRouter</span> (<span class="font-mono">0xa036...26e</span>); runs <span class="font-mono">A-B-RRTR</span> when <span class="font-mono">B/RRTR</span> is paired, or falls back to <span class="font-mono">A-B-A</span> with a timer-increase notice.<br />
             • <b>Stage 2B (Robinhood 4663) &amp; Stage 2C (BSC Stocks):</b> Bumps gas fees on chain 4663 sell-backs and targets 24h BSC tokenised stocks (~$0.01 gas).
@@ -1594,6 +1594,41 @@
         return raw.request({ method: 'eth_sendTransaction', params: [txParams] });
       }
 
+      async function canSimulateRotonDirect(pub, chainId, poolAddress, tokenIn, tokenOut, amountInWei) {
+        const routerAddr = CHAIN_META[chainId]?.rotonRouter;
+        if (!validAddr(routerAddr) || !validAddr(poolAddress)) return { ok: false, reason: 'No RotonRouter or poolAddress' };
+        try {
+          const rAddr = normAddr(routerAddr);
+          const pAddr = normAddr(poolAddress);
+          const tIn = normAddr(tokenIn);
+          const tOut = normAddr(tokenOut);
+          const hasPair = await poolHasDirectPair(pub, pAddr, tIn, tOut);
+          if (!hasPair) {
+            return { ok: false, reason: 'Pool does not pair tokenIn/tokenOut with positive reserves' };
+          }
+          const netAmountInWei = (BigInt(amountInWei) * 9995n) / 10000n;
+          const quotedOut = netAmountInWei > 0n
+            ? await estimateExpectedPoolOut(pub, pAddr, tIn, tOut, netAmountInWei)
+            : 0n;
+          if (quotedOut <= 0n) {
+            return { ok: false, reason: 'Quoted V2 output is 0' };
+          }
+          const minOut = computeSlippageAmountOutMin(quotedOut, 150n);
+          const readRouter = new Contract(rAddr, ROTON_ROUTER_ABI, pub);
+          const simArgs = [pAddr, tIn, tOut, BigInt(amountInWei), minOut];
+          const simOpts = walletAddress ? { from: normAddr(walletAddress) } : {};
+          if (typeof readRouter.swapDirect?.staticCall === 'function') {
+            const simOut = await readRouter.swapDirect.staticCall(...simArgs, simOpts);
+            if (BigInt(simOut) < minOut) {
+              return { ok: false, reason: `Simulated output ${simOut.toString()} < minOut ${minOut.toString()}` };
+            }
+          }
+          return { ok: true, quotedOut, minOut };
+        } catch (err) {
+          return { ok: false, reason: err?.shortMessage || err?.reason || err?.message || String(err) };
+        }
+      }
+
       async function executeRotonSwap(chainId, poolAddress, tokenIn, tokenOut, amountInWei, walletProvider, pub, signer, isSellBack = false) {
         const routerAddr = CHAIN_META[chainId].rotonRouter;
         if (!validAddr(routerAddr)) throw new Error(`No RotonRouter configured for chain ${chainId}`);
@@ -1627,7 +1662,7 @@
         return tx.hash;
       }
 
-      async function runSwap({ fromTok, toTok, amountStr, isSellBack = false, waitReceipt = false, forceKyber = false }) {
+      async function runSwap({ fromTok, toTok, amountStr, isSellBack = false, waitReceipt = false, forceKyber = false, tryRotonInSim = false }) {
         if (!walletAddress) throw new Error('Connect wallet first.');
         if (!toTok) throw new Error('Select a To token first.');
 
@@ -1664,15 +1699,55 @@
 
         const prevDstBal = BigInt(await new Contract(normAddr(dstTok.address), ERC20_ABI, pub).balanceOf(normAddr(walletAddress)));
 
-        const canUseRoton = !forceKyber && chainId !== 4663 && !toTok.isStock && !toTok.useMetaMaskSwap && validAddr(toTok.poolAddress);
-        const txHash = canUseRoton
-          ? await executeRotonSwap(chainId, toTok.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei, walletProvider, pub, signer, isSellBack)
-          : await executeKyberSwap(chainId, effectiveSrcTok.address, dstTok.address, amountInWei, raw, walletProvider, pub, signer, isSellBack);
+        let txHash = null;
+        let usedEngine = 'KyberSwap';
+        const hasRotonConfig = !forceKyber && !toTok.isStock && validAddr(CHAIN_META[chainId]?.rotonRouter) && validAddr(toTok.poolAddress);
 
-        if (!isSellBack) pnlState.swaps += 1;
-        else pnlState.sellBacks += 1;
-  
-      renderPnl();
+        if (hasRotonConfig && tryRotonInSim) {
+          logMsg(`[ROTON SIM · 2B] Simulating RotonRouter swapDirect on ${CHAIN_META[chainId].name} (${toTok.symbol})...`);
+          const simCheck = await canSimulateRotonDirect(pub, chainId, toTok.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei);
+          if (simCheck.ok) {
+            try {
+              txHash = await executeRotonSwap(chainId, toTok.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei, walletProvider, pub, signer, isSellBack);
+              usedEngine = 'RotonRouter';
+            } catch (rotonExecErr) {
+              logMsg(`[ROTON SWAP FALLBACK] RotonRouter execution failed (${rotonExecErr?.shortMessage || rotonExecErr?.message || rotonExecErr}); falling back to KyberSwap...`, true);
+            }
+          } else {
+            logMsg(`[ROTON SIM FAILED · FALLBACK] ${simCheck.reason} — trying KyberSwap router...`, true);
+          }
+        } else if (hasRotonConfig && !toTok.useMetaMaskSwap && chainId !== 4663) {
+          txHash = await executeRotonSwap(chainId, toTok.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei, walletProvider, pub, signer, isSellBack);
+          usedEngine = 'RotonRouter';
+        }
+
+        if (!txHash) {
+          txHash = await executeKyberSwap(chainId, effectiveSrcTok.address, dstTok.address, amountInWei, raw, walletProvider, pub, signer, isSellBack);
+          usedEngine = 'KyberSwap';
+        }
+
+        if (!isSellBack) {
+          pnlState.swaps += 1;
+          const usdCost = Number(amountStr) * getTokenUsdPrice(effectiveSrcTok.symbol);
+          if (Number.isFinite(usdCost) && usdCost > 0) {
+            pnlState.lastDelta = -usdCost;
+            pnlState.totalDelta -= usdCost;
+            pnlState.lastNote = `Buy ${amountStr} ${effectiveSrcTok.symbol} → ${dstTok.symbol} (${usedEngine}) [-$${usdCost.toFixed(4)}]`;
+          } else {
+            pnlState.lastNote = `Buy ${amountStr} ${effectiveSrcTok.symbol} → ${dstTok.symbol} (${usedEngine})`;
+          }
+        } else {
+          pnlState.sellBacks += 1;
+          const usdProceeds = Number(amountStr) * getTokenUsdPrice(dstTok.symbol);
+          if (Number.isFinite(usdProceeds) && usdProceeds > 0) {
+            pnlState.lastDelta = usdProceeds;
+            pnlState.totalDelta += usdProceeds;
+            pnlState.lastNote = `Sell ${amountStr} ${srcTok.symbol} → ${dstTok.symbol} (${usedEngine}) [+$${usdProceeds.toFixed(4)}]`;
+          } else {
+            pnlState.lastNote = `Sell ${amountStr} ${srcTok.symbol} → ${dstTok.symbol} (${usedEngine})`;
+          }
+        }
+        renderPnl();
         logMsg(`[SWAP SENT] ${amountStr} ${srcTok.symbol} → ${dstTok.symbol} on ${CHAIN_META[chainId].name}: ${txHash}`);
 
         if (waitReceipt) {
@@ -1922,7 +1997,15 @@
 
         logMsg(`[KYBERSWAP EXIT] Routing ${formatUnits(wethWei, 18)} Robinhood (4663) WETH → Polygon (137) USDC...`);
         const txHash = await executeKyberSwap(4663, RH_EXIT_TOKEN.address, POLY_USDC_TOKEN.address, wethWei, raw, walletProvider, rhPub, signer, true);
+        const rhSettleUsd = Number(formatUnits(wethWei, 18)) * getTokenUsdPrice('WETH');
         pnlState.sellBacks += 1;
+        if (Number.isFinite(rhSettleUsd) && rhSettleUsd > 0) {
+          pnlState.lastDelta = rhSettleUsd;
+          pnlState.totalDelta += rhSettleUsd;
+          pnlState.lastNote = `Settle ${Number(formatUnits(wethWei, 18)).toFixed(6)} RH WETH → Poly USDC [+$${rhSettleUsd.toFixed(4)}]`;
+        } else {
+          pnlState.lastNote = `Settle ${Number(formatUnits(wethWei, 18)).toFixed(6)} RH WETH → Poly USDC`;
+        }
         renderPnl();
         logMsg(`[KYBERSWAP EXIT SENT] RH WETH → Polygon USDC: ${txHash}`);
         await waitForTxReceiptResilient(rhPub, walletProvider, txHash, 120000);
@@ -2187,7 +2270,7 @@
 
         logMsg(`=== [STAGE 2B · ROBINHOOD 4663 · 24H TRENDING] Buying ${targetTok.symbol} with ${useAmtStr} WETH ===`);
         const prevTargetBal = BigInt(await new Contract(normAddr(targetTok.address), ERC20_ABI, rhPub).balanceOf(owner));
-        await runSwap({ fromTok: RH_EXIT_TOKEN, toTok: targetTok, amountStr: useAmtStr, isSellBack: false, waitReceipt: true, forceKyber: true });
+        await runSwap({ fromTok: RH_EXIT_TOKEN, toTok: targetTok, amountStr: useAmtStr, isSellBack: false, waitReceipt: true, tryRotonInSim: true });
 
         const holdRes = await holdWithPriceAndStopTimer(rhPub, targetTok);
         const settledTarget = await waitForSettledBalance(rhPub, targetTok.address, targetTok.decimals || 18, prevTargetBal);
@@ -2196,7 +2279,7 @@
         if (acquiredWei > 0n && (autoSellBack || holdRes.triggeredTarget || holdRes.stoppedEarly)) {
           const sellStr = formatUnits(acquiredWei, targetTok.decimals || 18);
           logMsg(`[STAGE 2B SELL-BACK] Selling ${sellStr} ${targetTok.symbol} → WETH (with bumped priority fee)...`);
-          await runSwap({ fromTok: RH_EXIT_TOKEN, toTok: targetTok, amountStr: sellStr, isSellBack: true, waitReceipt: true, forceKyber: true });
+          await runSwap({ fromTok: RH_EXIT_TOKEN, toTok: targetTok, amountStr: sellStr, isSellBack: true, waitReceipt: true, tryRotonInSim: true });
         }
         logMsg('=== [STAGE 2B COMPLETE] ===');
       }
@@ -2314,7 +2397,7 @@
             ? 'rounded-md border border-sky-700 bg-sky-950/60 px-2.5 py-1 text-sky-300'
             : 'rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-400';
         }
-        const p2c = document.getElementById('pill-s2c-eth');
+        const p2c = document.getElementById('pill-s2c-bsc-stocks');
         if (p2c) {
           const ethTot = Number(formatUnits(ethNatWei + ethWethWei, 18));
           p2c.textContent = `ETH+WETH: ${ethTot.toFixed(5)} (${formatUsdValue(ethTot, 'ETH')})`;
