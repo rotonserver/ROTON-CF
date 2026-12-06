@@ -691,7 +691,7 @@
           slug: 'bsc',
           nativeSymbol: 'BNB',
           chainHex: '0x38',
-          rpcs: ['https://bsc-dataseed.binance.org/'],
+          rpcs: ['https://bsc-dataseed.binance.org/', 'https://bsc-rpc.publicnode.com', 'https://bsc-dataseed1.defibit.io/'],
           rotonRouter: '0x6c1F7E61Ce370414807e2a8Dd7a746F00dc7B56B',
           wrappedSymbol: 'WBNB',
           wrappedAddress: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
@@ -898,6 +898,17 @@
         return `${chainId}:${(addr || '').toLowerCase()}`;
       }
 
+      function formatRpcError(err) {
+        return (
+          err?.info?.error?.message ||
+          err?.data?.message ||
+          err?.shortMessage ||
+          err?.reason ||
+          err?.message ||
+          String(err)
+        );
+      }
+
       function updateHoldMonitorUI({ symbol = 'Idle', entryPrice = null, livePrice = null, deltaPct = 0, remainingSec = 0, active = false }) {
         document.getElementById('hm-token').textContent = symbol;
         document.getElementById('hm-entry-price').textContent = entryPrice !== null ? `$${Number(entryPrice).toFixed(6)}` : '—';
@@ -919,6 +930,7 @@
         const sym = String(tokenObj.symbol || '').toUpperCase();
         if (/^(USDC|USDT|AUSD|DAI)$/.test(sym)) return 1.0;
 
+        // 1. Live on-chain V2 reserve quote against USDC, USDT, or Wrapped native (WBNB/WPOL/WETH)
         const poolAddr = validAddr(tokenObj.poolAddress) ? tokenObj.poolAddress : fallbackPoolAddress;
         if (validAddr(poolAddr) && validAddr(tokenObj.address)) {
           try {
@@ -929,27 +941,49 @@
             const r1 = BigInt(reserves[1]);
             if (r0 > 0n && r1 > 0n) {
               const chainMeta = CHAIN_META[tokenObj.chainId] || {};
-              const quoteRefAddr = chainMeta.usdcAddress || chainMeta.usdtAddress || chainMeta.wrappedAddress || '';
-              if (quoteRefAddr && t0.toLowerCase() === addrLower && t1.toLowerCase() === quoteRefAddr.toLowerCase()) {
-                const quoteUsd = getTokenUsdPrice(chainMeta.usdcAddress ? 'USDC' : chainMeta.wrappedSymbol);
-                const px = (Number(formatUnits(r1, quoteRefAddr.toLowerCase() === chainMeta.usdcAddress?.toLowerCase() ? 6 : 18)) * quoteUsd)
-                  / Math.max(1e-12, Number(formatUnits(r0, tokenObj.decimals || 18)));
-                if (Number.isFinite(px) && px > 0) return px;
-              }
-              if (quoteRefAddr && t1.toLowerCase() === addrLower && t0.toLowerCase() === quoteRefAddr.toLowerCase()) {
-                const quoteUsd = getTokenUsdPrice(chainMeta.usdcAddress ? 'USDC' : chainMeta.wrappedSymbol);
-                const px = (Number(formatUnits(r0, quoteRefAddr.toLowerCase() === chainMeta.usdcAddress?.toLowerCase() ? 6 : 18)) * quoteUsd)
-                  / Math.max(1e-12, Number(formatUnits(r1, tokenObj.decimals || 18)));
-                if (Number.isFinite(px) && px > 0) return px;
+              const quoteCandidates = [
+                { addr: chainMeta.usdcAddress, dec: tokenObj.chainId === 137 || tokenObj.chainId === 1 ? 6 : 18, sym: 'USDC' },
+                { addr: chainMeta.usdtAddress, dec: tokenObj.chainId === 1 ? 6 : 18, sym: 'USDT' },
+                { addr: chainMeta.wrappedAddress, dec: 18, sym: chainMeta.wrappedSymbol },
+              ].filter((q) => validAddr(q.addr));
+
+              for (const q of quoteCandidates) {
+                const qLower = normAddr(q.addr).toLowerCase();
+                if (t0.toLowerCase() === addrLower && t1.toLowerCase() === qLower) {
+                  const quoteUsd = getTokenUsdPrice(q.sym);
+                  const px = (Number(formatUnits(r1, q.dec)) * quoteUsd) / Math.max(1e-12, Number(formatUnits(r0, tokenObj.decimals || 18)));
+                  if (Number.isFinite(px) && px > 0) return px;
+                }
+                if (t1.toLowerCase() === addrLower && t0.toLowerCase() === qLower) {
+                  const quoteUsd = getTokenUsdPrice(q.sym);
+                  const px = (Number(formatUnits(r0, q.dec)) * quoteUsd) / Math.max(1e-12, Number(formatUnits(r1, tokenObj.decimals || 18)));
+                  if (Number.isFinite(px) && px > 0) return px;
+                }
               }
             }
           } catch (_) {}
         }
 
+        // 2. Live DexScreener pair price (works for V3/Algebra/Kyber pools & Robinhood/BSC stocks)
+        if (validAddr(tokenObj.address)) {
+          try {
+            const dsRes = await fetchWithTimeout(`https://api.dexscreener.com/latest/dex/tokens/${normAddr(tokenObj.address)}`, {}, 4000);
+            if (dsRes.ok) {
+              const dsJson = await dsRes.json();
+              const expectedChain = tokenObj.chainId === 56 ? 'bsc' : tokenObj.chainId === 137 ? 'polygon' : tokenObj.chainId === 1 ? 'ethereum' : '';
+              const pairs = (dsJson?.pairs || []).filter((p) => !expectedChain || String(p?.chainId || '').toLowerCase() === expectedChain);
+              pairs.sort((a, b) => Number(b?.liquidity?.usd || 0) - Number(a?.liquidity?.usd || 0));
+              const liveDsPx = Number(pairs[0]?.priceUsd || 0);
+              if (Number.isFinite(liveDsPx) && liveDsPx > 0) return liveDsPx;
+            }
+          } catch (_) {}
+        }
+
+        // 3. CoinGecko simple token price fallback
         try {
           const platform = { 1: 'ethereum', 56: 'binance-smart-chain', 137: 'polygon-pos' }[tokenObj.chainId];
           if (platform && validAddr(tokenObj.address)) {
-            const res = await fetch(`${CG_PUBLIC_BASE}/simple/token_price/${platform}?contract_addresses=${tokenObj.address.toLowerCase()}&vs_currencies=usd`);
+            const res = await fetchWithTimeout(`${CG_PUBLIC_BASE}/simple/token_price/${platform}?contract_addresses=${tokenObj.address.toLowerCase()}&vs_currencies=usd`, {}, 4000);
             if (res.ok) {
               const json = await res.json();
               const px = Number(json?.[tokenObj.address.toLowerCase()]?.usd || 0);
@@ -1575,14 +1609,36 @@
         await ensureAllowanceIfErc20(pub, walletProvider, signer, tokenIn, routerAddr, amountInWei);
         await new Promise((r) => setTimeout(r, 600));
 
-        await pub.call({
+        try {
+          await pub.call({
+            from: normAddr(walletAddress),
+            to: routerAddr,
+            data: calldata,
+            value: txValueHex,
+          });
+        } catch (simErr) {
+          throw new Error(`KyberSwap route simulation failed on ${slug}: ${formatRpcError(simErr)}`);
+        }
+
+        let estGas = chainId === 56 ? 350000n : 400000n;
+        try {
+          const rawGas = await pub.estimateGas({
+            from: normAddr(walletAddress),
+            to: routerAddr,
+            data: calldata,
+            value: txValueHex,
+          });
+          estGas = (BigInt(rawGas) * 125n) / 100n;
+        } catch (_) {}
+
+        const txParams = {
+          chainId: CHAIN_META[chainId].chainHex,
           from: normAddr(walletAddress),
           to: routerAddr,
           data: calldata,
           value: txValueHex,
-        });
-
-        const txParams = { from: normAddr(walletAddress), to: routerAddr, data: calldata, value: txValueHex };
+          gas: ethers.toBeHex(estGas),
+        };
         const bumped = await buildBumpedFeeOverrides(chainId, pub, isSellBack);
         if (bumped.maxFeePerGas) {
           txParams.maxFeePerGas = ethers.toBeHex(bumped.maxFeePerGas);
@@ -1707,7 +1763,7 @@
           }
           return { ok: true, quotedOut, minOut };
         } catch (err) {
-          return { ok: false, reason: err?.shortMessage || err?.reason || err?.message || String(err) };
+          return { ok: false, reason: formatRpcError(err) };
         }
       }
 
@@ -1803,7 +1859,7 @@
               usedEngine = 'RotonRouter';
               toTok.poolAddress = poolPick.poolAddress;
             } catch (rotonExecErr) {
-              logMsg(`[ROTON SWAP FALLBACK] RotonRouter execution failed (${rotonExecErr?.shortMessage || rotonExecErr?.message || rotonExecErr}); falling back to KyberSwap...`, true);
+              logMsg(`[ROTON SWAP FALLBACK] RotonRouter execution failed (${formatRpcError(rotonExecErr)}); falling back to KyberSwap...`, true);
             }
           } else {
             logMsg(`[ROTON MULTI-POOL SIM FAILED · FALLBACK] Checked ${poolPick.candidatesChecked} pool(s) (${poolPick.reason}) — trying KyberSwap router...`, true);
@@ -1904,6 +1960,9 @@
               const k = keyFor(56, tokenAddr);
               if (seenAddrs.has(k)) continue;
               seenAddrs.add(k);
+              const pc1h = Number(pair?.priceChange?.h1 || 0);
+              const pc24h = Number(pair?.priceChange?.h24 || 0);
+              const vol24h = Number(pair?.volume?.h24 || 0);
               discovered.push({
                 id: `ds-bsc-stock-${tokenAddr.slice(2, 10).toLowerCase()}`,
                 category: 'nonbase',
@@ -1915,6 +1974,9 @@
                 decimals: 18,
                 chainId: 56,
                 liquidityUsd: liqUsd,
+                volume24hUsd: vol24h,
+                priceChange1hPct: pc1h,
+                priceChange24hPct: pc24h,
                 poolAddress: validAddr(poolAddr) ? normAddr(poolAddr) : '',
               });
             }
@@ -1942,6 +2004,9 @@
               const k = keyFor(56, tokenAddr);
               if (seenAddrs.has(k)) continue;
               seenAddrs.add(k);
+              const pc1h = Number(attr.price_change_percentage?.h1 || 0);
+              const pc24h = Number(attr.price_change_percentage?.h24 || 0);
+              const vol24h = Number(attr.volume_usd?.h24 || 0);
               discovered.push({
                 id: `gt-bsc-${tokenAddr.slice(2, 10).toLowerCase()}`,
                 category: 'nonbase',
@@ -1953,6 +2018,9 @@
                 decimals: Number(baseAttr.decimals || 18),
                 chainId: 56,
                 liquidityUsd: reserveUsd,
+                volume24hUsd: vol24h,
+                priceChange1hPct: pc1h,
+                priceChange24hPct: pc24h,
                 poolAddress: validAddr(poolAddr) ? normAddr(poolAddr) : '',
               });
             }
@@ -1984,6 +2052,9 @@
               if (seenAddrs.has(k)) continue;
               seenAddrs.add(k);
               rhLoaded = true;
+              const pc1h = Number(attr.price_change_percentage?.h1 || 0);
+              const pc24h = Number(attr.price_change_percentage?.h24 || 0);
+              const vol24h = Number(attr.volume_usd?.h24 || 0);
               discovered.push({
                 id: `gt-rh-${tokenAddr.slice(2, 10).toLowerCase()}`,
                 category: 'nonbase',
@@ -1995,6 +2066,9 @@
                 decimals: Number(baseAttr.decimals || 18),
                 chainId: 4663,
                 liquidityUsd: reserveUsd,
+                volume24hUsd: vol24h,
+                priceChange1hPct: pc1h,
+                priceChange24hPct: pc24h,
                 poolAddress: validAddr(poolAddr) ? normAddr(poolAddr) : '',
               });
             }
@@ -2025,6 +2099,9 @@
                 const k = keyFor(4663, tokenAddr);
                 if (seenAddrs.has(k)) continue;
                 seenAddrs.add(k);
+                const pc1h = Number(attr.price_change_percentage?.h1 || 0);
+                const pc24h = Number(attr.price_change_percentage?.h24 || 0);
+                const vol24h = Number(attr.volume_usd?.h24 || 0);
                 discovered.push({
                   id: `cg-rh-${tokenAddr.slice(2, 10).toLowerCase()}`,
                   category: 'nonbase',
@@ -2036,6 +2113,9 @@
                   decimals: Number(baseAttr.decimals || 18),
                   chainId: 4663,
                   liquidityUsd: reserveUsd,
+                  volume24hUsd: vol24h,
+                  priceChange1hPct: pc1h,
+                  priceChange24hPct: pc24h,
                   poolAddress: validAddr(poolAddr) ? normAddr(poolAddr) : '',
                 });
               }
@@ -2128,11 +2208,23 @@
         await refreshAllBalances();
       }
 
+      function scoreMomentumToken(t) {
+        const pc1h = Number(t.priceChange1hPct || 0);
+        const pc24h = Number(t.priceChange24hPct || 0);
+        const liq = Math.max(1, Number(t.liquidityUsd || 0));
+        const vol = Number(t.volume24hUsd || 0);
+        const turnover = Math.min(5, vol / liq);
+        // Strongly favor tokens actively rising in 1h and 24h with active volume turnover
+        return (pc1h * 3.0) + (pc24h * 1.2) + (turnover * 8.0) + Math.log10(liq);
+      }
+
       function pick24hTrendingTargets(chainId, limit = 1, predicate = null) {
         const trendingPool = dynamicTrendingTokens.filter((t) => t.chainId === chainId && (!predicate || predicate(t)));
         if (trendingPool.length > 0) {
-          return [...trendingPool]
-            .sort((a, b) => Number(b.liquidityUsd || 0) - Number(a.liquidityUsd || 0))
+          const rising = trendingPool.filter((t) => Number(t.priceChange1hPct || 0) > 0 || Number(t.priceChange24hPct || 0) > 0);
+          const candidatePool = rising.length > 0 ? rising : trendingPool;
+          return [...candidatePool]
+            .sort((a, b) => scoreMomentumToken(b) - scoreMomentumToken(a))
             .slice(0, limit);
         }
         return BASE_TO_TOKENS.filter((t) => t.chainId === chainId && (!predicate || predicate(t))).slice(0, limit);
@@ -2189,7 +2281,7 @@
         logMsg(`=== [STAGE 1A · BSC 56 · BASE ONLY] ${bscAmountStr} WBNB → Base ${top24hBsc.symbol} & RRTR via RotonRouter ===`);
 
         const prevSecWei = BigInt(await new Contract(normAddr(top24hBsc.address), ERC20_ABI, bscPub).balanceOf(owner));
-        await runSwap({ fromTok: bscWbnb, toTok: top24hBsc, amountStr: formatUnits(leg1WbnbWei, 18), isSellBack: false, waitReceipt: true });
+        await runSwap({ fromTok: bscWbnb, toTok: top24hBsc, amountStr: formatUnits(leg1WbnbWei, 18), isSellBack: false, waitReceipt: true, tryRotonInSim: true });
         await holdWithPriceAndStopTimer(bscPub, top24hBsc);
         const secAcquired = await waitForSettledBalance(bscPub, top24hBsc.address, top24hBsc.decimals || 18, prevSecWei);
 
@@ -2200,7 +2292,7 @@
         }
 
         if (leg3WbnbWei > 0n) {
-          await runSwap({ fromTok: bscWbnb, toTok: bscRrtr, amountStr: formatUnits(leg3WbnbWei, 18), isSellBack: false, waitReceipt: true });
+          await runSwap({ fromTok: bscWbnb, toTok: bscRrtr, amountStr: formatUnits(leg3WbnbWei, 18), isSellBack: false, waitReceipt: true, tryRotonInSim: true });
         }
 
         if (!autoSellBack) {
@@ -2229,7 +2321,7 @@
         const tradeWei = parseUnits(bscAmountStr, 18);
         await ensureBscWbnbBalance(bscPub, owner, tradeWei);
 
-        logMsg(`=== [STAGE 1B · BSC 56 · 24H TRENDING] Buying ${target.symbol} with ${bscAmountStr} WBNB ===`);
+        logMsg(`=== [STAGE 1B · BSC 56 · RISING MOMENTUM] Buying ${target.symbol} (1h: ${(target.priceChange1hPct || 0) >= 0 ? '+' : ''}${Number(target.priceChange1hPct || 0).toFixed(2)}%, 24h: ${(target.priceChange24hPct || 0) >= 0 ? '+' : ''}${Number(target.priceChange24hPct || 0).toFixed(2)}%) with ${bscAmountStr} WBNB ===`);
         const prevBal = BigInt(await new Contract(normAddr(target.address), ERC20_ABI, bscPub).balanceOf(owner));
         await runSwap({ fromTok: bscWbnb, toTok: target, amountStr: bscAmountStr, isSellBack: false, waitReceipt: true, tryRotonInSim: true });
 
@@ -2262,7 +2354,30 @@
         const forexCandidates = BASE_TO_TOKENS.filter(
           (t) => t.category === 'forex' && t.chainId === 137 && validAddr(t.poolAddress) && t.id !== 'to-poly-rrtrn'
         );
-        const polyForex = forexCandidates[0];
+        // Score forex candidates by live 1h/24h price rise via DexScreener so rising currencies beat flat JPYC
+        const scoredForex = await Promise.all(
+          forexCandidates.map(async (fx) => {
+            let pc1h = 0;
+            let pc24h = 0;
+            try {
+              const r = await fetchWithTimeout(`https://api.dexscreener.com/latest/dex/tokens/${normAddr(fx.address)}`, {}, 3500);
+              if (r.ok) {
+                const j = await r.json();
+                const polyPairs = (j?.pairs || []).filter((p) => String(p?.chainId || '').toLowerCase() === 'polygon');
+                polyPairs.sort((a, b) => Number(b?.liquidity?.usd || 0) - Number(a?.liquidity?.usd || 0));
+                pc1h = Number(polyPairs[0]?.priceChange?.h1 || 0);
+                pc24h = Number(polyPairs[0]?.priceChange?.h24 || 0);
+              }
+            } catch (_) {}
+            return { fx, score: pc1h * 3 + pc24h, pc1h, pc24h };
+          })
+        );
+        scoredForex.sort((a, b) => b.score - a.score);
+        const bestForex = scoredForex[0];
+        const polyForex = bestForex?.fx;
+        if (bestForex) {
+          logMsg(`[STAGE 2A MOMENTUM PICK] Selected ${polyForex.symbol} (1h: ${bestForex.pc1h >= 0 ? '+' : ''}${bestForex.pc1h.toFixed(2)}%, 24h: ${bestForex.pc24h >= 0 ? '+' : ''}${bestForex.pc24h.toFixed(2)}%)`);
+        }
         if (!polyForex) {
           logMsg('[STAGE 2A] No Polygon forex pool configured; skipping.', true);
           return;
@@ -2396,7 +2511,7 @@
         const desiredWei = parseUnits(bscStockAmtStr, 18);
         await ensureBscWbnbBalance(bscPub, owner, desiredWei);
 
-        logMsg(`=== [STAGE 2C · BSC 56 · TOKENISED STOCK] Buying ${stockTok.symbol} with ${bscStockAmtStr} WBNB (~$0.01 gas) ===`);
+        logMsg(`=== [STAGE 2C · BSC 56 · RISING TOKENISED STOCK] Buying ${stockTok.symbol} (1h: ${(stockTok.priceChange1hPct || 0) >= 0 ? '+' : ''}${Number(stockTok.priceChange1hPct || 0).toFixed(2)}%, 24h: ${(stockTok.priceChange24hPct || 0) >= 0 ? '+' : ''}${Number(stockTok.priceChange24hPct || 0).toFixed(2)}%) with ${bscStockAmtStr} WBNB (~$0.01 gas) ===`);
         const prevStockBal = BigInt(await new Contract(normAddr(stockTok.address), ERC20_ABI, bscPub).balanceOf(owner));
         await runSwap({ fromTok: bscWbnb, toTok: stockTok, amountStr: bscStockAmtStr, isSellBack: false, waitReceipt: true, tryRotonInSim: true });
 
@@ -2566,7 +2681,7 @@
           await fn();
           await refreshAllBalances();
         } catch (e) {
-          logMsg(`[STAGE ERROR] ${e?.shortMessage || e?.reason || e?.message || e}`, true);
+          logMsg(`[STAGE ERROR] ${formatRpcError(e)}`, true);
         } finally {
           busy = false;
           setActionButtonsLocked(false);
@@ -2604,7 +2719,7 @@
         try {
           await executeWrapUnwrap();
         } catch (e) {
-          logMsg(`[WRAP ERROR] ${e?.shortMessage || e?.reason || e?.message || e}`, true);
+          logMsg(`[WRAP ERROR] ${formatRpcError(e)}`, true);
         } finally {
           busy = false;
           setActionButtonsLocked(false);
@@ -2682,7 +2797,7 @@
           await runSwap({ fromTok: selectedFromToken, toTok: selectedToToken, amountStr, isSellBack: false });
           await refreshAllBalances();
         } catch (e) {
-          logMsg(`[MANUAL ERROR] ${e?.shortMessage || e?.reason || e?.message || e}`, true);
+          logMsg(`[MANUAL ERROR] ${formatRpcError(e)}`, true);
         } finally {
           busy = false;
           setActionButtonsLocked(false);
@@ -2709,7 +2824,7 @@
           await runSwap({ fromTok: selectedFromToken, toTok: selectedToToken, amountStr: sellAmtStr, isSellBack: true, waitReceipt: true });
           await refreshAllBalances();
         } catch (e) {
-          logMsg(`[MANUAL SELL ERROR] ${e?.shortMessage || e?.reason || e?.message || e}`, true);
+          logMsg(`[MANUAL SELL ERROR] ${formatRpcError(e)}`, true);
         } finally {
           busy = false;
           setActionButtonsLocked(false);
@@ -2723,7 +2838,7 @@
         try {
           await settleAllRobinhoodAssetsToPolygonUsdc();
         } catch (e) {
-          logMsg(`[RH SETTLE ERROR] ${e?.shortMessage || e?.reason || e?.message || e}`, true);
+          logMsg(`[RH SETTLE ERROR] ${formatRpcError(e)}`, true);
         } finally {
           busy = false;
           setActionButtonsLocked(false);
