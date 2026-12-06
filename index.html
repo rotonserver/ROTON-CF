@@ -59,17 +59,17 @@
             Split Modular Execution + 24h Trending Discovery + Stop-Timer Target Exit:
           </div>
           <div class="text-slate-300">
-            • <b>24h Trending Auto-Sync:</b> Discovers live 24h trending tokens on BSC (56), Robinhood (4663), and Tokenised Stocks on BSC (56) without requiring pre-held balances.<br />
-            • <b>Stage 1A / 1B (BSC Base &amp; 24h Non-Base):</b> Routes V2 swaps through <span class="font-mono text-amber-300">RotonRouter</span> using top 24h trending tokens.<br />
-            • <b>Stage 2A (Polygon Forex Enroute):</b> Uses upgraded <span class="font-mono text-purple-300">RotonRouter</span> (<span class="font-mono">0xa036...26e</span>); runs <span class="font-mono">A-B-RRTR</span> when <span class="font-mono">B/RRTR</span> is paired, or falls back to <span class="font-mono">A-B-A</span> with a timer-increase notice.<br />
-            • <b>Stage 2B (Robinhood 4663) &amp; Stage 2C (BSC Stocks):</b> Bumps gas fees on chain 4663 sell-backs and targets 24h BSC tokenised stocks (~$0.01 gas).
+            • <b>24h Trending Auto-Sync:</b> Discovers live 24h trending tokens on BSC (56) and Robinhood (4663) dynamically for each stage.<br />
+            • <b>Stage 1A / 1B (BSC 24h Trending):</b> Picks live 24h trending tokens on BSC (56) and routes via <span class="font-mono text-amber-300">RotonRouter</span> first, falling back to KyberSwap if simulation/execution fails.<br />
+            • <b>Stage 2A (Polygon Forex Enroute):</b> Uses upgraded <span class="font-mono text-purple-300">RotonRouter</span> (<span class="font-mono">0xa036...26e</span>) first with KyberSwap fallback; runs <span class="font-mono">A-B-RRTR</span> when <span class="font-mono">B/RRTR</span> is paired, or falls back to <span class="font-mono">A-B-A</span> with a timer-increase notice.<br />
+            • <b>Stage 2B (Robinhood 4663) &amp; Stage 2C (BSC 24h):</b> Uses live 24h trending tokens with bumped gas on chain 4663 sell-backs and RotonRouter → KyberSwap on BSC (56).
           </div>
         </div>
         <div class="flex flex-wrap gap-2 font-mono text-[11px] shrink-0">
           <span id="pill-s1-ready" class="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300">BSC WBNB: —</span>
           <span id="pill-s2-ready" class="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300">Poly USDC: —</span>
           <span id="pill-s2b-rh" class="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300">RH ETH/WETH: —</span>
-          <span id="pill-s2c-bsc-stocks" class="rounded-md border border-indigo-700 bg-indigo-950/50 px-2.5 py-1 text-indigo-300">BSC Stocks (56): Ready</span>
+          <span id="pill-s2c-bsc-stocks" class="rounded-md border border-indigo-700 bg-indigo-950/50 px-2.5 py-1 text-indigo-300">BSC 24h (56): Ready</span>
         </div>
       </div>
 
@@ -146,6 +146,7 @@
           Enter your Gemini API key above (saved only in browser localStorage) and click a quick prompt or ask a question about your live suite state.
         </div>
       </section>
+
 
       <!-- Balances Grid -->
       <section class="grid grid-cols-2 md:grid-cols-6 gap-4">
@@ -444,7 +445,7 @@
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="text-xs text-slate-300">
-              <b>Modular Sub-Stages:</b> Run one focused stage at a time or all sequentially. Uses 24h trending tokens directly without needing prior wallet holdings.
+              <b>Modular Sub-Stages:</b> Run one focused stage at a time or all sequentially. Uses dynamic 24h trending tokens directly in each stage.
             </div>
             <button
               id="btn-run-auto"
@@ -461,7 +462,7 @@
               <div>
                 <div class="text-[11px] font-mono text-amber-400">STAGE 1A · BSC (56)</div>
                 <div class="text-xs font-semibold text-white mt-0.5">24h BSC Trending ↔ RRTR</div>
-                <div class="text-[11px] text-slate-400 mt-1">Uses top 24h BSC trending token + RRTR via RotonRouter.</div>
+                <div class="text-[11px] text-slate-400 mt-1">Dynamic 24h BSC trending token + RRTR; RotonRouter first, KyberSwap fallback.</div>
               </div>
               <button
                 id="btn-run-s1a"
@@ -476,8 +477,8 @@
             <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-3 flex flex-col justify-between gap-2">
               <div>
                 <div class="text-[11px] font-mono text-fuchsia-400">STAGE 1B · BSC (56)</div>
-                <div class="text-xs font-semibold text-white mt-0.5">24h BSC Non-Base Rotation</div>
-                <div class="text-[11px] text-slate-400 mt-1">Rotates top 24h BSC trending token with live price &amp; stop timer.</div>
+                <div class="text-xs font-semibold text-white mt-0.5">24h BSC Trending Rotation</div>
+                <div class="text-[11px] text-slate-400 mt-1">Dynamic 24h BSC trending token; RotonRouter first, KyberSwap fallback.</div>
               </div>
               <button
                 id="btn-run-s1b"
@@ -485,7 +486,7 @@
                 disabled
                 class="stage-auto-btn w-full rounded-lg bg-fuchsia-400 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-fuchsia-300 disabled:opacity-40 cursor-pointer"
               >
-                Run Stage 1B (BSC Non-Base)
+                Run Stage 1B (BSC 24h)
               </button>
             </div>
 
@@ -493,7 +494,7 @@
               <div>
                 <div class="text-[11px] font-mono text-purple-400">STAGE 2A · POLYGON (137)</div>
                 <div class="text-xs font-semibold text-white mt-0.5">RotonRouter Enroute / A-B-A</div>
-                <div class="text-[11px] text-slate-400 mt-1">A-B-RRTR if paired with RRTRN; else A-B-A + timer wait notice.</div>
+                <div class="text-[11px] text-slate-400 mt-1">RotonRouter first, KyberSwap fallback; A-B-RRTR if paired, else A-B-A.</div>
               </div>
               <button
                 id="btn-run-s2a"
@@ -508,8 +509,8 @@
             <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-3 flex flex-col justify-between gap-2">
               <div>
                 <div class="text-[11px] font-mono text-sky-400">STAGE 2B · ROBINHOOD (4663)</div>
-                <div class="text-xs font-semibold text-white mt-0.5">24h RH Trending (Not Hardcoded ARROW)</div>
-                <div class="text-[11px] text-slate-400 mt-1">Picks top 24h RH trending token with fee bump on sell-back.</div>
+                <div class="text-xs font-semibold text-white mt-0.5">24h RH Trending</div>
+                <div class="text-[11px] text-slate-400 mt-1">Picks dynamic 24h RH trending token with fee bump on sell-back.</div>
               </div>
               <button
                 id="btn-run-s2b"
@@ -524,8 +525,8 @@
             <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-3 flex flex-col justify-between gap-2">
               <div>
                 <div class="text-[11px] font-mono text-indigo-400">STAGE 2C · BSC (56)</div>
-                <div class="text-xs font-semibold text-white mt-0.5">24h BSC Tokenised Stocks</div>
-                <div class="text-[11px] text-slate-400 mt-1">Auto-syncs 24h BSC tokenised stocks (Ondo/xStocks/bStocks) &amp; swaps via KyberSwap (~$0.01 gas).</div>
+                <div class="text-xs font-semibold text-white mt-0.5">24h BSC Trending</div>
+                <div class="text-[11px] text-slate-400 mt-1">Dynamic 24h BSC trending token; RotonRouter first, KyberSwap fallback.</div>
               </div>
               <button
                 id="btn-run-s2c"
@@ -533,7 +534,7 @@
                 disabled
                 class="stage-auto-btn w-full rounded-lg bg-indigo-400 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-indigo-300 disabled:opacity-40 cursor-pointer"
               >
-                Run Stage 2C (BSC Stocks)
+                Run Stage 2C (BSC 24h)
               </button>
             </div>
           </div>
@@ -590,7 +591,7 @@
           <div>
             <h2 class="text-lg font-semibold text-white">Swapable Tokens Table (To Token)</h2>
             <p class="text-xs text-slate-400">
-              Auto-syncs 24h BSC Trending, Robinhood 4663 Trending, and Ethereum Tokenised Stocks.
+              Auto-syncs 24h BSC Trending, Robinhood 4663 Trending, and Tokenised Stocks.
             </p>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -1219,7 +1220,7 @@
           simResult = await readContract[method].staticCall(...args, simOverrides);
         }
         try {
-          const estimated = await writeContract[method].estimateGas(...args, simOverrides);
+          const estimated = await writeContract[method].estimateGas(...args, overrides);
           const gasLimit = (estimated * 125n) / 100n;
           return { estimated, gasLimit, simResult };
         } catch (estErr) {
@@ -1229,32 +1230,14 @@
         }
       }
 
-      async function sendRawWalletTransaction(rawProvider, chainId, pub, { to, data = '0x', valueWei = 0n, gasLimit, isSellBack = false }) {
-        const txParams = {
-          chainId: CHAIN_META[chainId].chainHex,
-          from: normAddr(walletAddress),
-          to: normAddr(to),
-          data,
-          value: valueWei > 0n ? ethers.toBeHex(valueWei) : '0x0',
-          gas: ethers.toBeHex(gasLimit),
-        };
-        const bumped = await buildBumpedFeeOverrides(chainId, pub, isSellBack);
-        if (bumped.maxFeePerGas) {
-          txParams.maxFeePerGas = ethers.toBeHex(bumped.maxFeePerGas);
-          txParams.maxPriorityFeePerGas = ethers.toBeHex(bumped.maxPriorityFeePerGas);
-        } else if (bumped.gasPrice) {
-          txParams.gasPrice = ethers.toBeHex(bumped.gasPrice);
-        }
-        return rawProvider.request({ method: 'eth_sendTransaction', params: [txParams] });
-      }
-
-      async function ensureAllowanceIfErc20(chainId, raw, pub, walletProvider, tokenAddr, spenderAddr, amountInWei) {
+      async function ensureAllowanceIfErc20(pub, walletProvider, signer, tokenAddr, spenderAddr, amountInWei) {
         if (!validAddr(tokenAddr) || tokenAddr.toLowerCase() === NATIVE_SENTINEL.toLowerCase()) return;
         const tAddr = normAddr(tokenAddr);
         const sAddr = normAddr(spenderAddr);
         const ownerAddr = normAddr(walletAddress);
         const readErc20 = new Contract(tAddr, ERC20_ABI, pub);
         const walletReadErc20 = new Contract(tAddr, ERC20_ABI, walletProvider);
+        const writeErc20 = new Contract(tAddr, ERC20_ABI, signer);
         const needed = BigInt(amountInWei);
 
         let pubAllowance = 0n;
@@ -1265,24 +1248,10 @@
 
         if (currentAllowance < needed) {
           logMsg(`[APPROVE] Approving ${sAddr.slice(0, 8)}… to spend token ${tAddr.slice(0, 8)}…`);
-          const { gasLimit: appGas } = await simulateAndEstimate(readErc20, readErc20, 'approve', [sAddr, ethers.MaxUint256]);
-          const approveData = readErc20.interface.encodeFunctionData('approve', [sAddr, ethers.MaxUint256]);
-          const approveHash = await sendRawWalletTransaction(raw, chainId, pub, {
-            to: tAddr,
-            data: approveData,
-            valueWei: 0n,
-            gasLimit: appGas,
-          });
-          logMsg(`[APPROVE SENT] Tx: ${approveHash} — waiting for confirmation...`);
-          const appReceipt = await waitForTxReceiptResilient(pub, walletProvider, approveHash, 90000);
-          if (appReceipt && appReceipt.status === 0) throw new Error(`ERC-20 approval reverted: ${approveHash}`);
-          for (let i = 0; i < 6; i++) {
-            try {
-              const verified = BigInt(await readErc20.allowance(ownerAddr, sAddr));
-              if (verified >= needed) break;
-            } catch (_) {}
-            await new Promise((r) => setTimeout(r, 800));
-          }
+          const { gasLimit: appGas } = await simulateAndEstimate(readErc20, writeErc20, 'approve', [sAddr, ethers.MaxUint256]);
+          const approveTx = await writeErc20.approve(sAddr, ethers.MaxUint256, { gasLimit: appGas });
+          logMsg(`[APPROVE SENT] Tx: ${approveTx.hash} — waiting for confirmation...`);
+          await waitForTxReceiptResilient(pub, walletProvider, approveTx.hash, 90000);
           logMsg(`[APPROVE CONFIRMED] Allowance set.`);
         }
       }
@@ -1292,20 +1261,15 @@
         const { raw, provider: walletProvider } = await getWalletCtx();
         const { provider: pub } = await getWorkingProvider(chainId);
         await ensureWalletChain(raw, chainId);
+        const signer = await walletProvider.getSigner();
 
         const wAddr = normAddr(meta.wrappedAddress);
         const readW = new Contract(wAddr, WRAPPED_COIN_ABI, pub);
-        const { gasLimit } = await simulateAndEstimate(readW, readW, 'deposit', [], { from: normAddr(walletAddress), value: amountWei });
-        const depositData = readW.interface.encodeFunctionData('deposit', []);
-        const txHash = await sendRawWalletTransaction(raw, chainId, pub, {
-          to: wAddr,
-          data: depositData,
-          valueWei: amountWei,
-          gasLimit,
-        });
-        logMsg(`[WRAP] Wrapped ${formatUnits(amountWei, 18)} ${meta.nativeSymbol} → ${meta.wrappedSymbol} on ${meta.name}: ${txHash}`);
-        const receipt = await waitForTxReceiptResilient(pub, walletProvider, txHash, 90000);
-        if (receipt && receipt.status === 0) throw new Error(`Wrap transaction reverted: ${txHash}`);
+        const writeW = new Contract(wAddr, WRAPPED_COIN_ABI, signer);
+        const { gasLimit } = await simulateAndEstimate(readW, writeW, 'deposit', [], { value: amountWei });
+        const tx = await writeW.deposit({ value: amountWei, gasLimit });
+        logMsg(`[WRAP] Wrapped ${formatUnits(amountWei, 18)} ${meta.nativeSymbol} → ${meta.wrappedSymbol} on ${meta.name}: ${tx.hash}`);
+        await tx.wait();
       }
 
       async function unwrapWrappedOnChain(chainId, amountWei) {
@@ -1313,20 +1277,15 @@
         const { raw, provider: walletProvider } = await getWalletCtx();
         const { provider: pub } = await getWorkingProvider(chainId);
         await ensureWalletChain(raw, chainId);
+        const signer = await walletProvider.getSigner();
 
         const wAddr = normAddr(meta.wrappedAddress);
         const readW = new Contract(wAddr, WRAPPED_COIN_ABI, pub);
-        const { gasLimit } = await simulateAndEstimate(readW, readW, 'withdraw', [amountWei], { from: normAddr(walletAddress) });
-        const withdrawData = readW.interface.encodeFunctionData('withdraw', [amountWei]);
-        const txHash = await sendRawWalletTransaction(raw, chainId, pub, {
-          to: wAddr,
-          data: withdrawData,
-          valueWei: 0n,
-          gasLimit,
-        });
-        logMsg(`[UNWRAP] Unwrapped ${formatUnits(amountWei, 18)} ${meta.wrappedSymbol} → ${meta.nativeSymbol} on ${meta.name}: ${txHash}`);
-        const receipt = await waitForTxReceiptResilient(pub, walletProvider, txHash, 90000);
-        if (receipt && receipt.status === 0) throw new Error(`Unwrap transaction reverted: ${txHash}`);
+        const writeW = new Contract(wAddr, WRAPPED_COIN_ABI, signer);
+        const { gasLimit } = await simulateAndEstimate(readW, writeW, 'withdraw', [amountWei]);
+        const tx = await writeW.withdraw(amountWei, { gasLimit });
+        logMsg(`[UNWRAP] Unwrapped ${formatUnits(amountWei, 18)} ${meta.wrappedSymbol} → ${meta.nativeSymbol} on ${meta.name}: ${tx.hash}`);
+        await tx.wait();
       }
 
       function renderWrapUi() {
@@ -1385,8 +1344,8 @@
 
       function getEngineLabelForToken(token) {
         if (!token) return '—';
-        if (token.chainId === 137 && validAddr(token.poolAddress)) return 'RotonRouter (0xa036...26e)';
-        if (token.chainId === 56 && validAddr(token.poolAddress)) return 'RotonRouter (0.05%)';
+        if (token.chainId === 137 && validAddr(CHAIN_META[137]?.rotonRouter)) return 'RotonRouter (137) → KyberSwap';
+        if (token.chainId === 56 && validAddr(CHAIN_META[56]?.rotonRouter)) return 'RotonRouter (56) → KyberSwap';
         return 'KyberSwap Aggregator';
       }
 
@@ -1599,7 +1558,7 @@
         return {};
       }
 
-      async function executeKyberSwap(chainId, tokenIn, tokenOut, amountInWei, raw, walletProvider, pub, isSellBack = false) {
+      async function executeKyberSwap(chainId, tokenIn, tokenOut, amountInWei, raw, walletProvider, pub, signer, isSellBack = false) {
         const slug = CHAIN_META[chainId].slug;
         const clientId = (document.getElementById('ks-client-id').value || 'RotonBot').trim();
         const headers = {
@@ -1644,7 +1603,7 @@
             ? ethers.toBeHex(BigInt(bJson.data.transactionValue))
             : '0x0';
 
-        await ensureAllowanceIfErc20(chainId, raw, pub, walletProvider, tokenIn, routerAddr, amountInWei);
+        await ensureAllowanceIfErc20(pub, walletProvider, signer, tokenIn, routerAddr, amountInWei);
         await new Promise((r) => setTimeout(r, 600));
 
         try {
@@ -1802,15 +1761,16 @@
         }
       }
 
-      async function executeRotonSwap(chainId, poolAddress, tokenIn, tokenOut, amountInWei, raw, walletProvider, pub, isSellBack = false) {
+      async function executeRotonSwap(chainId, poolAddress, tokenIn, tokenOut, amountInWei, walletProvider, pub, signer, isSellBack = false) {
         const routerAddr = CHAIN_META[chainId].rotonRouter;
         if (!validAddr(routerAddr)) throw new Error(`No RotonRouter configured for chain ${chainId}`);
         if (!validAddr(poolAddress)) throw new Error('Pool address required for RotonRouter swapDirect.');
 
         const rAddr = normAddr(routerAddr);
-        await ensureAllowanceIfErc20(chainId, raw, pub, walletProvider, tokenIn, rAddr, amountInWei);
+        await ensureAllowanceIfErc20(pub, walletProvider, signer, tokenIn, rAddr, amountInWei);
 
         const readRouter = new Contract(rAddr, ROTON_ROUTER_ABI, pub);
+        const writeRouter = new Contract(rAddr, ROTON_ROUTER_ABI, signer);
 
         const netAmountInWei = (amountInWei * 9995n) / 10000n;
         const quotedOut = netAmountInWei > 0n
@@ -1819,7 +1779,7 @@
         const amountOutMin = quotedOut > 0n ? computeSlippageAmountOutMin(quotedOut, 150n) : 1n;
         const args = [normAddr(poolAddress), normAddr(tokenIn), normAddr(tokenOut), amountInWei, amountOutMin];
 
-        const { estimated, gasLimit, simResult } = await simulateAndEstimate(readRouter, readRouter, 'swapDirect', args, { from: normAddr(walletAddress) });
+        const { estimated, gasLimit, simResult } = await simulateAndEstimate(readRouter, writeRouter, 'swapDirect', args);
         const simOutWei = simResult !== null && simResult !== undefined ? BigInt(simResult) : quotedOut;
         const outMeta = getAllToTokens().find((t) => t.chainId === chainId && t.address.toLowerCase() === tokenOut.toLowerCase())
           || WALLET_FROM_TOKENS.find((t) => t.chainId === chainId && t.address.toLowerCase() === tokenOut.toLowerCase());
@@ -1829,14 +1789,9 @@
           `[ROTON ROUTER] swapDirect · estOut=${formatHumanToken(simOutWei, outDec, outSym)} ${outSym}, minOut=${Number(formatUnits(amountOutMin, outDec)).toFixed(6)}, gas=${estimated.toString()}`
         );
 
-        const swapCalldata = readRouter.interface.encodeFunctionData('swapDirect', args);
-        return sendRawWalletTransaction(raw, chainId, pub, {
-          to: rAddr,
-          data: swapCalldata,
-          valueWei: 0n,
-          gasLimit,
-          isSellBack,
-        });
+        const feeOverrides = await buildBumpedFeeOverrides(chainId, pub, isSellBack);
+        const tx = await writeRouter.swapDirect(...args, { gasLimit, ...feeOverrides });
+        return tx.hash;
       }
 
       async function runSwap({ fromTok, toTok, amountStr, isSellBack = false, waitReceipt = false, forceKyber = false, tryRotonInSim = false }) {
@@ -1847,6 +1802,7 @@
         const { raw, provider: walletProvider } = await getWalletCtx();
         const { provider: pub } = await getWorkingProvider(chainId);
         await ensureWalletChain(raw, chainId);
+        const signer = await walletProvider.getSigner();
 
         const rhSellTarget = chainId === 4663 && isSellBack ? RH_EXIT_TOKEN : fromTok;
         const srcTok = isSellBack ? toTok : fromTok;
@@ -1877,9 +1833,9 @@
 
         let txHash = null;
         let usedEngine = 'KyberSwap';
-        const hasRotonConfig = !forceKyber && !toTok.isStock && validAddr(CHAIN_META[chainId]?.rotonRouter) && validAddr(toTok.poolAddress);
+        const supportsRotonChain = !forceKyber && (chainId === 56 || chainId === 137) && validAddr(CHAIN_META[chainId]?.rotonRouter);
 
-        if (hasRotonConfig && tryRotonInSim) {
+        if (supportsRotonChain && (tryRotonInSim || validAddr(toTok.poolAddress))) {
           logMsg(`[ROTON MULTI-POOL SIM] Discovering & simulating V2 pools for ${toTok.symbol} on ${CHAIN_META[chainId].name}...`);
           const poolPick = await findFirstSimulatableRotonPool(
             pub,
@@ -1893,7 +1849,7 @@
           if (poolPick.ok) {
             logMsg(`[ROTON SIM OK] Selected pool ${poolPick.poolAddress.slice(0, 10)}… (${poolPick.source}) after checking ${poolPick.candidatesChecked} pool(s).`);
             try {
-              txHash = await executeRotonSwap(chainId, poolPick.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei, raw, walletProvider, pub, isSellBack);
+              txHash = await executeRotonSwap(chainId, poolPick.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei, walletProvider, pub, signer, isSellBack);
               usedEngine = 'RotonRouter';
               toTok.poolAddress = poolPick.poolAddress;
             } catch (rotonExecErr) {
@@ -1902,13 +1858,10 @@
           } else {
             logMsg(`[ROTON MULTI-POOL SIM FAILED · FALLBACK] Checked ${poolPick.candidatesChecked} pool(s) (${poolPick.reason}) — trying KyberSwap router...`, true);
           }
-        } else if (hasRotonConfig && !toTok.useMetaMaskSwap && chainId !== 4663) {
-          txHash = await executeRotonSwap(chainId, toTok.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei, raw, walletProvider, pub, isSellBack);
-          usedEngine = 'RotonRouter';
         }
 
         if (!txHash) {
-          txHash = await executeKyberSwap(chainId, effectiveSrcTok.address, dstTok.address, amountInWei, raw, walletProvider, pub, isSellBack);
+          txHash = await executeKyberSwap(chainId, effectiveSrcTok.address, dstTok.address, amountInWei, raw, walletProvider, pub, signer, isSellBack);
           usedEngine = 'KyberSwap';
         }
 
@@ -1934,7 +1887,7 @@
           }
         }
         renderPnl();
-        logMsg(`[SWAP SENT] ${amountStr} ${srcTok.symbol} → ${dstTok.symbol} on ${CHAIN_META[chainId].name}: ${txHash}`);
+        logMsg(`[SWAP SENT] ${amountStr} ${srcTok.symbol} → ${dstTok.symbol} on ${CHAIN_META[chainId].name} (${usedEngine}): ${txHash}`);
 
         if (waitReceipt) {
           const receipt = await waitForTxReceiptResilient(pub, walletProvider, txHash, 120000);
@@ -1976,7 +1929,7 @@
       }
 
       async function syncLiveTrendingTokens() {
-        logMsg('[DISCOVERY SYNC] Syncing 24h BSC Trending, Robinhood 4663 Trending, and Ethereum Tokenised Stocks...');
+        logMsg('[DISCOVERY SYNC] Syncing 24h BSC Trending, Robinhood 4663 Trending, and Tokenised Stocks...');
         const discovered = [];
         const seenAddrs = new Set(BASE_TO_TOKENS.map((t) => keyFor(t.chainId, t.address)));
 
@@ -2192,6 +2145,7 @@
         const { raw, provider: walletProvider } = await getWalletCtx();
         const { provider: rhPub } = await getWorkingProvider(4663);
         await ensureWalletChain(raw, 4663);
+        const signer = await walletProvider.getSigner();
         const owner = normAddr(walletAddress);
 
         const wethContract = new Contract(normAddr(RH_EXIT_TOKEN.address), ERC20_ABI, rhPub);
@@ -2205,7 +2159,7 @@
         const prevPolyUsdc = BigInt(await new Contract(normAddr(POLY_USDC_TOKEN.address), ERC20_ABI, polyPub).balanceOf(owner));
 
         logMsg(`[KYBERSWAP EXIT] Routing ${formatUnits(wethWei, 18)} Robinhood (4663) WETH → Polygon (137) USDC...`);
-        const txHash = await executeKyberSwap(4663, RH_EXIT_TOKEN.address, POLY_USDC_TOKEN.address, wethWei, raw, walletProvider, rhPub, true);
+        const txHash = await executeKyberSwap(4663, RH_EXIT_TOKEN.address, POLY_USDC_TOKEN.address, wethWei, raw, walletProvider, rhPub, signer, true);
         const rhSettleUsd = Number(formatUnits(wethWei, 18)) * getTokenUsdPrice('WETH');
         pnlState.sellBacks += 1;
         if (Number.isFinite(rhSettleUsd) && rhSettleUsd > 0) {
@@ -2286,6 +2240,7 @@
 
       async function runStage1ABscBase() {
         if (!walletAddress) throw new Error('Connect wallet first.');
+        await ensure24hSyncedIfEmpty();
         const bscAmountStr = (document.getElementById('trade-amount')?.value || '0.0001').trim() || '0.0001';
         const autoSellBack = Boolean(document.getElementById('chk-auto-sellback')?.checked);
         const { provider: bscPub } = await getWorkingProvider(56);
@@ -2294,18 +2249,16 @@
         const bscWbnb = WALLET_FROM_TOKENS.find((t) => t.id === 'from-bsc-wbnb');
         const bscRrtr = BASE_TO_TOKENS.find((t) => t.id === 'to-bsc-rrtr');
 
-        const bscBaseOnly = BASE_TO_TOKENS.filter(
+        const dynamicBscTrending = pick24hTrendingTargets(
+          56,
+          1,
           (t) =>
-            t.chainId === 56 &&
-            t.category === 'base' &&
-            validAddr(t.poolAddress) &&
             t.address.toLowerCase() !== bscWbnb.address.toLowerCase() &&
             t.address.toLowerCase() !== bscRrtr.address.toLowerCase()
         );
-
         const top24hBsc =
-          bscBaseOnly.find((t) => t.symbol === 'USDT') ||
-          bscBaseOnly[0] ||
+          dynamicBscTrending[0] ||
+          BASE_TO_TOKENS.find((t) => t.id === 'to-bsc-nonbase-fallback') ||
           BASE_TO_TOKENS.find((t) => t.id === 'to-bsc-usdt');
 
         const totalWei = parseUnits(bscAmountStr, 18);
@@ -2313,26 +2266,28 @@
         const leg1WbnbWei = totalWei / 2n;
         const leg3WbnbWei = totalWei - leg1WbnbWei;
 
-        logMsg(`=== [STAGE 1A · BSC 56 · BASE ONLY] ${bscAmountStr} WBNB → Base ${top24hBsc.symbol} & RRTR via RotonRouter ===`);
+        logMsg(`=== [STAGE 1A · BSC 56 · 24H TRENDING] ${bscAmountStr} WBNB → 24h Trending ${top24hBsc.symbol} & RRTR (RotonRouter → KyberSwap) ===`);
 
         const prevSecWei = BigInt(await new Contract(normAddr(top24hBsc.address), ERC20_ABI, bscPub).balanceOf(owner));
         await runSwap({ fromTok: bscWbnb, toTok: top24hBsc, amountStr: formatUnits(leg1WbnbWei, 18), isSellBack: false, waitReceipt: true, tryRotonInSim: true });
-        await holdWithPriceAndStopTimer(bscPub, top24hBsc);
+        const holdRes1a = await holdWithPriceAndStopTimer(bscPub, top24hBsc);
         const secAcquired = await waitForSettledBalance(bscPub, top24hBsc.address, top24hBsc.decimals || 18, prevSecWei);
 
         if (secAcquired.wei > prevSecWei) {
           const boughtWei = secAcquired.wei - prevSecWei;
-          const secFromTok = { id: `chain-${top24hBsc.id}`, symbol: top24hBsc.symbol, address: top24hBsc.address, decimals: top24hBsc.decimals || 18, chainId: 56 };
-          await runSwap({ fromTok: secFromTok, toTok: bscRrtr, amountStr: formatUnits(boughtWei, top24hBsc.decimals || 18), isSellBack: false, waitReceipt: true, forceKyber: true });
+          const boughtStr = formatUnits(boughtWei, top24hBsc.decimals || 18);
+          if (autoSellBack || holdRes1a.triggeredTarget || holdRes1a.stoppedEarly) {
+            await runSwap({ fromTok: bscWbnb, toTok: top24hBsc, amountStr: boughtStr, isSellBack: true, waitReceipt: true, tryRotonInSim: true });
+          } else {
+            const secFromTok = { id: `chain-${top24hBsc.id}`, symbol: top24hBsc.symbol, address: top24hBsc.address, decimals: top24hBsc.decimals || 18, chainId: 56 };
+            await runSwap({ fromTok: secFromTok, toTok: bscRrtr, amountStr: boughtStr, isSellBack: false, waitReceipt: true, tryRotonInSim: true });
+          }
         }
 
         if (leg3WbnbWei > 0n) {
           await runSwap({ fromTok: bscWbnb, toTok: bscRrtr, amountStr: formatUnits(leg3WbnbWei, 18), isSellBack: false, waitReceipt: true, tryRotonInSim: true });
         }
 
-        if (!autoSellBack) {
-          logMsg('[STAGE 1A] Auto Sell-Back off; keeping acquired tokens.');
-        }
         logMsg('=== [STAGE 1A COMPLETE] ===');
       }
 
@@ -2429,7 +2384,7 @@
             true
           );
           const prevForexWei = BigInt(await new Contract(normAddr(polyForex.address), ERC20_ABI, polyPub).balanceOf(owner));
-          await runSwap({ fromTok: polyUsdc, toTok: polyForex, amountStr: formatUnits(tradePolyWei, 6), isSellBack: false, waitReceipt: true });
+          await runSwap({ fromTok: polyUsdc, toTok: polyForex, amountStr: formatUnits(tradePolyWei, 6), isSellBack: false, waitReceipt: true, tryRotonInSim: true });
           const holdRes = await holdWithPriceAndStopTimer(polyPub, polyForex);
           const settledForex = await waitForSettledBalance(polyPub, polyForex.address, polyForex.decimals || 18, prevForexWei);
           const acquiredForexWei = settledForex.wei > prevForexWei ? settledForex.wei - prevForexWei : 0n;
@@ -2441,6 +2396,7 @@
               amountStr: formatUnits(acquiredForexWei, polyForex.decimals || 18),
               isSellBack: true,
               waitReceipt: true,
+              tryRotonInSim: true,
             });
           }
           await getWalletPolygonUsdcBalance(owner);
@@ -2453,7 +2409,7 @@
 
         const prevForexWei = BigInt(await new Contract(normAddr(polyForex.address), ERC20_ABI, polyPub).balanceOf(owner));
         if (leg1UsdcWei > 0n) {
-          await runSwap({ fromTok: polyUsdc, toTok: polyForex, amountStr: formatUnits(leg1UsdcWei, 6), isSellBack: false, waitReceipt: true });
+          await runSwap({ fromTok: polyUsdc, toTok: polyForex, amountStr: formatUnits(leg1UsdcWei, 6), isSellBack: false, waitReceipt: true, tryRotonInSim: true });
           await holdWithPriceAndStopTimer(polyPub, polyForex);
         }
         const forexAcquired = await waitForSettledBalance(polyPub, polyForex.address, polyForex.decimals || 18, prevForexWei);
@@ -2462,11 +2418,11 @@
         if (newlyAcquiredForexWei > 0n) {
           const forexFromTok = { id: `chain-${polyForex.id}`, symbol: polyForex.symbol, address: polyForex.address, decimals: polyForex.decimals || 18, chainId: 137 };
           const rrtrnHopTarget = { ...polyRrtrn, poolAddress: forexRrtrnPoolAddr };
-          await runSwap({ fromTok: forexFromTok, toTok: rrtrnHopTarget, amountStr: formatUnits(newlyAcquiredForexWei, polyForex.decimals || 18), isSellBack: false, waitReceipt: true });
+          await runSwap({ fromTok: forexFromTok, toTok: rrtrnHopTarget, amountStr: formatUnits(newlyAcquiredForexWei, polyForex.decimals || 18), isSellBack: false, waitReceipt: true, tryRotonInSim: true });
         }
 
         if (leg3UsdcWei > 0n) {
-          await runSwap({ fromTok: polyUsdc, toTok: polyRrtrn, amountStr: formatUnits(leg3UsdcWei, 6), isSellBack: false, waitReceipt: true });
+          await runSwap({ fromTok: polyUsdc, toTok: polyRrtrn, amountStr: formatUnits(leg3UsdcWei, 6), isSellBack: false, waitReceipt: true, tryRotonInSim: true });
         }
 
         await getWalletPolygonUsdcBalance(owner);
@@ -2537,14 +2493,14 @@
         const stockTok = stockTargets[0] || pick24hTrendingTargets(56, 1, (t) => t.address.toLowerCase() !== bscWbnb.address.toLowerCase())[0];
 
         if (!stockTok) {
-          logMsg('[STAGE 2C] No BSC tokenised stock or trending tokens found.', true);
+          logMsg('[STAGE 2C] No BSC 24h trending tokens found.', true);
           return;
         }
 
         const desiredWei = parseUnits(bscStockAmtStr, 18);
         await ensureBscWbnbBalance(bscPub, owner, desiredWei);
 
-        logMsg(`=== [STAGE 2C · BSC 56 · RISING TOKENISED STOCK] Buying ${stockTok.symbol} (1h: ${(stockTok.priceChange1hPct || 0) >= 0 ? '+' : ''}${Number(stockTok.priceChange1hPct || 0).toFixed(2)}%, 24h: ${(stockTok.priceChange24hPct || 0) >= 0 ? '+' : ''}${Number(stockTok.priceChange24hPct || 0).toFixed(2)}%) with ${bscStockAmtStr} WBNB (~$0.01 gas) ===`);
+        logMsg(`=== [STAGE 2C · BSC 56 · 24H TRENDING] Buying ${stockTok.symbol} (1h: ${(stockTok.priceChange1hPct || 0) >= 0 ? '+' : ''}${Number(stockTok.priceChange1hPct || 0).toFixed(2)}%, 24h: ${(stockTok.priceChange24hPct || 0) >= 0 ? '+' : ''}${Number(stockTok.priceChange24hPct || 0).toFixed(2)}%) with ${bscStockAmtStr} WBNB (RotonRouter → KyberSwap) ===`);
         const prevStockBal = BigInt(await new Contract(normAddr(stockTok.address), ERC20_ABI, bscPub).balanceOf(owner));
         await runSwap({ fromTok: bscWbnb, toTok: stockTok, amountStr: bscStockAmtStr, isSellBack: false, waitReceipt: true, tryRotonInSim: true });
 
@@ -2827,7 +2783,7 @@
         busy = true;
         setActionButtonsLocked(true);
         try {
-          await runSwap({ fromTok: selectedFromToken, toTok: selectedToToken, amountStr, isSellBack: false });
+          await runSwap({ fromTok: selectedFromToken, toTok: selectedToToken, amountStr, isSellBack: false, waitReceipt: true, tryRotonInSim: true });
           await refreshAllBalances();
         } catch (e) {
           logMsg(`[MANUAL ERROR] ${formatRpcError(e)}`, true);
@@ -2854,7 +2810,7 @@
           }
           const sellAmtStr = formatUnits(liveTokBal, selectedToToken.decimals || 18);
           logMsg(`[MANUAL SELL] Selling full balance ${sellAmtStr} ${selectedToToken.symbol} → ${selectedFromToken.symbol}...`);
-          await runSwap({ fromTok: selectedFromToken, toTok: selectedToToken, amountStr: sellAmtStr, isSellBack: true, waitReceipt: true });
+          await runSwap({ fromTok: selectedFromToken, toTok: selectedToToken, amountStr: sellAmtStr, isSellBack: true, waitReceipt: true, tryRotonInSim: true });
           await refreshAllBalances();
         } catch (e) {
           logMsg(`[MANUAL SELL ERROR] ${formatRpcError(e)}`, true);
