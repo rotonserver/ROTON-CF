@@ -147,7 +147,6 @@
         </div>
       </section>
 
-
       <!-- Balances Grid -->
       <section class="grid grid-cols-2 md:grid-cols-6 gap-4">
         <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
@@ -930,7 +929,6 @@
         const sym = String(tokenObj.symbol || '').toUpperCase();
         if (/^(USDC|USDT|AUSD|DAI)$/.test(sym)) return 1.0;
 
-        // 1. Live on-chain V2 reserve quote against USDC, USDT, or Wrapped native (WBNB/WPOL/WETH)
         const poolAddr = validAddr(tokenObj.poolAddress) ? tokenObj.poolAddress : fallbackPoolAddress;
         if (validAddr(poolAddr) && validAddr(tokenObj.address)) {
           try {
@@ -964,7 +962,6 @@
           } catch (_) {}
         }
 
-        // 2. Live DexScreener pair price (works for V3/Algebra/Kyber pools & Robinhood/BSC stocks)
         if (validAddr(tokenObj.address)) {
           try {
             const dsRes = await fetchWithTimeout(`https://api.dexscreener.com/latest/dex/tokens/${normAddr(tokenObj.address)}`, {}, 4000);
@@ -979,7 +976,6 @@
           } catch (_) {}
         }
 
-        // 3. CoinGecko simple token price fallback
         try {
           const platform = { 1: 'ethereum', 56: 'binance-smart-chain', 137: 'polygon-pos' }[tokenObj.chainId];
           if (platform && validAddr(tokenObj.address)) {
@@ -1223,7 +1219,7 @@
           simResult = await readContract[method].staticCall(...args, simOverrides);
         }
         try {
-          const estimated = await writeContract[method].estimateGas(...args, overrides);
+          const estimated = await writeContract[method].estimateGas(...args, simOverrides);
           const gasLimit = (estimated * 125n) / 100n;
           return { estimated, gasLimit, simResult };
         } catch (estErr) {
@@ -1233,14 +1229,32 @@
         }
       }
 
-      async function ensureAllowanceIfErc20(pub, walletProvider, signer, tokenAddr, spenderAddr, amountInWei) {
+      async function sendRawWalletTransaction(rawProvider, chainId, pub, { to, data = '0x', valueWei = 0n, gasLimit, isSellBack = false }) {
+        const txParams = {
+          chainId: CHAIN_META[chainId].chainHex,
+          from: normAddr(walletAddress),
+          to: normAddr(to),
+          data,
+          value: valueWei > 0n ? ethers.toBeHex(valueWei) : '0x0',
+          gas: ethers.toBeHex(gasLimit),
+        };
+        const bumped = await buildBumpedFeeOverrides(chainId, pub, isSellBack);
+        if (bumped.maxFeePerGas) {
+          txParams.maxFeePerGas = ethers.toBeHex(bumped.maxFeePerGas);
+          txParams.maxPriorityFeePerGas = ethers.toBeHex(bumped.maxPriorityFeePerGas);
+        } else if (bumped.gasPrice) {
+          txParams.gasPrice = ethers.toBeHex(bumped.gasPrice);
+        }
+        return rawProvider.request({ method: 'eth_sendTransaction', params: [txParams] });
+      }
+
+      async function ensureAllowanceIfErc20(chainId, raw, pub, walletProvider, tokenAddr, spenderAddr, amountInWei) {
         if (!validAddr(tokenAddr) || tokenAddr.toLowerCase() === NATIVE_SENTINEL.toLowerCase()) return;
         const tAddr = normAddr(tokenAddr);
         const sAddr = normAddr(spenderAddr);
         const ownerAddr = normAddr(walletAddress);
         const readErc20 = new Contract(tAddr, ERC20_ABI, pub);
         const walletReadErc20 = new Contract(tAddr, ERC20_ABI, walletProvider);
-        const writeErc20 = new Contract(tAddr, ERC20_ABI, signer);
         const needed = BigInt(amountInWei);
 
         let pubAllowance = 0n;
@@ -1251,10 +1265,24 @@
 
         if (currentAllowance < needed) {
           logMsg(`[APPROVE] Approving ${sAddr.slice(0, 8)}… to spend token ${tAddr.slice(0, 8)}…`);
-          const { gasLimit: appGas } = await simulateAndEstimate(readErc20, writeErc20, 'approve', [sAddr, ethers.MaxUint256]);
-          const approveTx = await writeErc20.approve(sAddr, ethers.MaxUint256, { gasLimit: appGas });
-          logMsg(`[APPROVE SENT] Tx: ${approveTx.hash} — waiting for confirmation...`);
-          await waitForTxReceiptResilient(pub, walletProvider, approveTx.hash, 90000);
+          const { gasLimit: appGas } = await simulateAndEstimate(readErc20, readErc20, 'approve', [sAddr, ethers.MaxUint256]);
+          const approveData = readErc20.interface.encodeFunctionData('approve', [sAddr, ethers.MaxUint256]);
+          const approveHash = await sendRawWalletTransaction(raw, chainId, pub, {
+            to: tAddr,
+            data: approveData,
+            valueWei: 0n,
+            gasLimit: appGas,
+          });
+          logMsg(`[APPROVE SENT] Tx: ${approveHash} — waiting for confirmation...`);
+          const appReceipt = await waitForTxReceiptResilient(pub, walletProvider, approveHash, 90000);
+          if (appReceipt && appReceipt.status === 0) throw new Error(`ERC-20 approval reverted: ${approveHash}`);
+          for (let i = 0; i < 6; i++) {
+            try {
+              const verified = BigInt(await readErc20.allowance(ownerAddr, sAddr));
+              if (verified >= needed) break;
+            } catch (_) {}
+            await new Promise((r) => setTimeout(r, 800));
+          }
           logMsg(`[APPROVE CONFIRMED] Allowance set.`);
         }
       }
@@ -1264,15 +1292,20 @@
         const { raw, provider: walletProvider } = await getWalletCtx();
         const { provider: pub } = await getWorkingProvider(chainId);
         await ensureWalletChain(raw, chainId);
-        const signer = await walletProvider.getSigner();
 
         const wAddr = normAddr(meta.wrappedAddress);
         const readW = new Contract(wAddr, WRAPPED_COIN_ABI, pub);
-        const writeW = new Contract(wAddr, WRAPPED_COIN_ABI, signer);
-        const { gasLimit } = await simulateAndEstimate(readW, writeW, 'deposit', [], { value: amountWei });
-        const tx = await writeW.deposit({ value: amountWei, gasLimit });
-        logMsg(`[WRAP] Wrapped ${formatUnits(amountWei, 18)} ${meta.nativeSymbol} → ${meta.wrappedSymbol} on ${meta.name}: ${tx.hash}`);
-        await tx.wait();
+        const { gasLimit } = await simulateAndEstimate(readW, readW, 'deposit', [], { from: normAddr(walletAddress), value: amountWei });
+        const depositData = readW.interface.encodeFunctionData('deposit', []);
+        const txHash = await sendRawWalletTransaction(raw, chainId, pub, {
+          to: wAddr,
+          data: depositData,
+          valueWei: amountWei,
+          gasLimit,
+        });
+        logMsg(`[WRAP] Wrapped ${formatUnits(amountWei, 18)} ${meta.nativeSymbol} → ${meta.wrappedSymbol} on ${meta.name}: ${txHash}`);
+        const receipt = await waitForTxReceiptResilient(pub, walletProvider, txHash, 90000);
+        if (receipt && receipt.status === 0) throw new Error(`Wrap transaction reverted: ${txHash}`);
       }
 
       async function unwrapWrappedOnChain(chainId, amountWei) {
@@ -1280,15 +1313,20 @@
         const { raw, provider: walletProvider } = await getWalletCtx();
         const { provider: pub } = await getWorkingProvider(chainId);
         await ensureWalletChain(raw, chainId);
-        const signer = await walletProvider.getSigner();
 
         const wAddr = normAddr(meta.wrappedAddress);
         const readW = new Contract(wAddr, WRAPPED_COIN_ABI, pub);
-        const writeW = new Contract(wAddr, WRAPPED_COIN_ABI, signer);
-        const { gasLimit } = await simulateAndEstimate(readW, writeW, 'withdraw', [amountWei]);
-        const tx = await writeW.withdraw(amountWei, { gasLimit });
-        logMsg(`[UNWRAP] Unwrapped ${formatUnits(amountWei, 18)} ${meta.wrappedSymbol} → ${meta.nativeSymbol} on ${meta.name}: ${tx.hash}`);
-        await tx.wait();
+        const { gasLimit } = await simulateAndEstimate(readW, readW, 'withdraw', [amountWei], { from: normAddr(walletAddress) });
+        const withdrawData = readW.interface.encodeFunctionData('withdraw', [amountWei]);
+        const txHash = await sendRawWalletTransaction(raw, chainId, pub, {
+          to: wAddr,
+          data: withdrawData,
+          valueWei: 0n,
+          gasLimit,
+        });
+        logMsg(`[UNWRAP] Unwrapped ${formatUnits(amountWei, 18)} ${meta.wrappedSymbol} → ${meta.nativeSymbol} on ${meta.name}: ${txHash}`);
+        const receipt = await waitForTxReceiptResilient(pub, walletProvider, txHash, 90000);
+        if (receipt && receipt.status === 0) throw new Error(`Unwrap transaction reverted: ${txHash}`);
       }
 
       function renderWrapUi() {
@@ -1561,7 +1599,7 @@
         return {};
       }
 
-      async function executeKyberSwap(chainId, tokenIn, tokenOut, amountInWei, raw, walletProvider, pub, signer, isSellBack = false) {
+      async function executeKyberSwap(chainId, tokenIn, tokenOut, amountInWei, raw, walletProvider, pub, isSellBack = false) {
         const slug = CHAIN_META[chainId].slug;
         const clientId = (document.getElementById('ks-client-id').value || 'RotonBot').trim();
         const headers = {
@@ -1606,7 +1644,7 @@
             ? ethers.toBeHex(BigInt(bJson.data.transactionValue))
             : '0x0';
 
-        await ensureAllowanceIfErc20(pub, walletProvider, signer, tokenIn, routerAddr, amountInWei);
+        await ensureAllowanceIfErc20(chainId, raw, pub, walletProvider, tokenIn, routerAddr, amountInWei);
         await new Promise((r) => setTimeout(r, 600));
 
         try {
@@ -1674,7 +1712,6 @@
 
         addPool(primaryPoolAddress, 'primary', 1e12);
 
-        // Query GeckoTerminal token pools for chain
         try {
           const gtSlug = chainId === 56 ? 'bsc' : chainId === 137 ? 'polygon_pos' : chainId === 1 ? 'eth' : '';
           if (gtSlug && validAddr(tokenAddress)) {
@@ -1691,7 +1728,6 @@
           }
         } catch (_) {}
 
-        // Query DexScreener token pairs endpoint (acts as dextools/dex pair discovery)
         try {
           if (validAddr(tokenAddress)) {
             const dsUrl = `https://api.dexscreener.com/latest/dex/tokens/${normAddr(tokenAddress)}`;
@@ -1708,7 +1744,6 @@
           }
         } catch (_) {}
 
-        // Keep primary first, then sort discovered pools by liquidity descending
         const [primaryItem, ...rest] = candidates;
         rest.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
         return primaryItem ? [primaryItem, ...rest] : rest;
@@ -1767,16 +1802,15 @@
         }
       }
 
-      async function executeRotonSwap(chainId, poolAddress, tokenIn, tokenOut, amountInWei, walletProvider, pub, signer, isSellBack = false) {
+      async function executeRotonSwap(chainId, poolAddress, tokenIn, tokenOut, amountInWei, raw, walletProvider, pub, isSellBack = false) {
         const routerAddr = CHAIN_META[chainId].rotonRouter;
         if (!validAddr(routerAddr)) throw new Error(`No RotonRouter configured for chain ${chainId}`);
         if (!validAddr(poolAddress)) throw new Error('Pool address required for RotonRouter swapDirect.');
 
         const rAddr = normAddr(routerAddr);
-        await ensureAllowanceIfErc20(pub, walletProvider, signer, tokenIn, rAddr, amountInWei);
+        await ensureAllowanceIfErc20(chainId, raw, pub, walletProvider, tokenIn, rAddr, amountInWei);
 
         const readRouter = new Contract(rAddr, ROTON_ROUTER_ABI, pub);
-        const writeRouter = new Contract(rAddr, ROTON_ROUTER_ABI, signer);
 
         const netAmountInWei = (amountInWei * 9995n) / 10000n;
         const quotedOut = netAmountInWei > 0n
@@ -1785,7 +1819,7 @@
         const amountOutMin = quotedOut > 0n ? computeSlippageAmountOutMin(quotedOut, 150n) : 1n;
         const args = [normAddr(poolAddress), normAddr(tokenIn), normAddr(tokenOut), amountInWei, amountOutMin];
 
-        const { estimated, gasLimit, simResult } = await simulateAndEstimate(readRouter, writeRouter, 'swapDirect', args);
+        const { estimated, gasLimit, simResult } = await simulateAndEstimate(readRouter, readRouter, 'swapDirect', args, { from: normAddr(walletAddress) });
         const simOutWei = simResult !== null && simResult !== undefined ? BigInt(simResult) : quotedOut;
         const outMeta = getAllToTokens().find((t) => t.chainId === chainId && t.address.toLowerCase() === tokenOut.toLowerCase())
           || WALLET_FROM_TOKENS.find((t) => t.chainId === chainId && t.address.toLowerCase() === tokenOut.toLowerCase());
@@ -1795,9 +1829,14 @@
           `[ROTON ROUTER] swapDirect · estOut=${formatHumanToken(simOutWei, outDec, outSym)} ${outSym}, minOut=${Number(formatUnits(amountOutMin, outDec)).toFixed(6)}, gas=${estimated.toString()}`
         );
 
-        const feeOverrides = await buildBumpedFeeOverrides(chainId, pub, isSellBack);
-        const tx = await writeRouter.swapDirect(...args, { gasLimit, ...feeOverrides });
-        return tx.hash;
+        const swapCalldata = readRouter.interface.encodeFunctionData('swapDirect', args);
+        return sendRawWalletTransaction(raw, chainId, pub, {
+          to: rAddr,
+          data: swapCalldata,
+          valueWei: 0n,
+          gasLimit,
+          isSellBack,
+        });
       }
 
       async function runSwap({ fromTok, toTok, amountStr, isSellBack = false, waitReceipt = false, forceKyber = false, tryRotonInSim = false }) {
@@ -1808,7 +1847,6 @@
         const { raw, provider: walletProvider } = await getWalletCtx();
         const { provider: pub } = await getWorkingProvider(chainId);
         await ensureWalletChain(raw, chainId);
-        const signer = await walletProvider.getSigner();
 
         const rhSellTarget = chainId === 4663 && isSellBack ? RH_EXIT_TOKEN : fromTok;
         const srcTok = isSellBack ? toTok : fromTok;
@@ -1855,7 +1893,7 @@
           if (poolPick.ok) {
             logMsg(`[ROTON SIM OK] Selected pool ${poolPick.poolAddress.slice(0, 10)}… (${poolPick.source}) after checking ${poolPick.candidatesChecked} pool(s).`);
             try {
-              txHash = await executeRotonSwap(chainId, poolPick.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei, walletProvider, pub, signer, isSellBack);
+              txHash = await executeRotonSwap(chainId, poolPick.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei, raw, walletProvider, pub, isSellBack);
               usedEngine = 'RotonRouter';
               toTok.poolAddress = poolPick.poolAddress;
             } catch (rotonExecErr) {
@@ -1865,12 +1903,12 @@
             logMsg(`[ROTON MULTI-POOL SIM FAILED · FALLBACK] Checked ${poolPick.candidatesChecked} pool(s) (${poolPick.reason}) — trying KyberSwap router...`, true);
           }
         } else if (hasRotonConfig && !toTok.useMetaMaskSwap && chainId !== 4663) {
-          txHash = await executeRotonSwap(chainId, toTok.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei, walletProvider, pub, signer, isSellBack);
+          txHash = await executeRotonSwap(chainId, toTok.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei, raw, walletProvider, pub, isSellBack);
           usedEngine = 'RotonRouter';
         }
 
         if (!txHash) {
-          txHash = await executeKyberSwap(chainId, effectiveSrcTok.address, dstTok.address, amountInWei, raw, walletProvider, pub, signer, isSellBack);
+          txHash = await executeKyberSwap(chainId, effectiveSrcTok.address, dstTok.address, amountInWei, raw, walletProvider, pub, isSellBack);
           usedEngine = 'KyberSwap';
         }
 
@@ -2154,7 +2192,6 @@
         const { raw, provider: walletProvider } = await getWalletCtx();
         const { provider: rhPub } = await getWorkingProvider(4663);
         await ensureWalletChain(raw, 4663);
-        const signer = await walletProvider.getSigner();
         const owner = normAddr(walletAddress);
 
         const wethContract = new Contract(normAddr(RH_EXIT_TOKEN.address), ERC20_ABI, rhPub);
@@ -2168,7 +2205,7 @@
         const prevPolyUsdc = BigInt(await new Contract(normAddr(POLY_USDC_TOKEN.address), ERC20_ABI, polyPub).balanceOf(owner));
 
         logMsg(`[KYBERSWAP EXIT] Routing ${formatUnits(wethWei, 18)} Robinhood (4663) WETH → Polygon (137) USDC...`);
-        const txHash = await executeKyberSwap(4663, RH_EXIT_TOKEN.address, POLY_USDC_TOKEN.address, wethWei, raw, walletProvider, rhPub, signer, true);
+        const txHash = await executeKyberSwap(4663, RH_EXIT_TOKEN.address, POLY_USDC_TOKEN.address, wethWei, raw, walletProvider, rhPub, true);
         const rhSettleUsd = Number(formatUnits(wethWei, 18)) * getTokenUsdPrice('WETH');
         pnlState.sellBacks += 1;
         if (Number.isFinite(rhSettleUsd) && rhSettleUsd > 0) {
@@ -2214,7 +2251,6 @@
         const liq = Math.max(1, Number(t.liquidityUsd || 0));
         const vol = Number(t.volume24hUsd || 0);
         const turnover = Math.min(5, vol / liq);
-        // Strongly favor tokens actively rising in 1h and 24h with active volume turnover
         return (pc1h * 3.0) + (pc24h * 1.2) + (turnover * 8.0) + Math.log10(liq);
       }
 
@@ -2248,7 +2284,7 @@
         return wbnbWei;
       }
 
-            async function runStage1ABscBase() {
+      async function runStage1ABscBase() {
         if (!walletAddress) throw new Error('Connect wallet first.');
         const bscAmountStr = (document.getElementById('trade-amount')?.value || '0.0001').trim() || '0.0001';
         const autoSellBack = Boolean(document.getElementById('chk-auto-sellback')?.checked);
@@ -2258,7 +2294,6 @@
         const bscWbnb = WALLET_FROM_TOKENS.find((t) => t.id === 'from-bsc-wbnb');
         const bscRrtr = BASE_TO_TOKENS.find((t) => t.id === 'to-bsc-rrtr');
 
-        // Strictly BSC base tokens only — ignores dynamicTrendingTokens and non-base/stock tokens
         const bscBaseOnly = BASE_TO_TOKENS.filter(
           (t) =>
             t.chainId === 56 &&
@@ -2300,7 +2335,6 @@
         }
         logMsg('=== [STAGE 1A COMPLETE] ===');
       }
-
 
       async function runStage1BBscNonBaseAndStocks() {
         if (!walletAddress) throw new Error('Connect wallet first.');
@@ -2345,7 +2379,7 @@
 
         logMsg('=== [STAGE 2A · POLYGON 137 · ROTONROUTER] Checking Forex ↔ RRTRN Pool Pairing ===');
         const owner = normAddr(walletAddress);
-        const { polyPub, balWei: startPolyUsdcWei, formatted: startPolyUsdcFmt } = await getWalletPolygonUsdcBalance(owner);
+        const { polyPub, balWei: startPolyUsdcWei } = await getWalletPolygonUsdcBalance(owner);
         if (startPolyUsdcWei <= 0n) {
           throw new Error('No Polygon (137) USDC found in wallet for Stage 2A.');
         }
@@ -2354,7 +2388,6 @@
         const forexCandidates = BASE_TO_TOKENS.filter(
           (t) => t.category === 'forex' && t.chainId === 137 && validAddr(t.poolAddress) && t.id !== 'to-poly-rrtrn'
         );
-        // Score forex candidates by live 1h/24h price rise via DexScreener so rising currencies beat flat JPYC
         const scoredForex = await Promise.all(
           forexCandidates.map(async (fx) => {
             let pc1h = 0;
