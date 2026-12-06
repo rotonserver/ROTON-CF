@@ -1594,6 +1594,88 @@
         return raw.request({ method: 'eth_sendTransaction', params: [txParams] });
       }
 
+      async function fetchWithTimeout(url, opts = {}, timeoutMs = 4500) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          return await fetch(url, { ...opts, signal: ctrl.signal });
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      async function discoverCandidatePoolsForToken(pub, chainId, tokenAddress, primaryPoolAddress = '') {
+        const candidates = [];
+        const seen = new Set();
+        const addPool = (addr, source = 'pool', liquidityUsd = 0) => {
+          if (!validAddr(addr)) return;
+          const norm = normAddr(addr);
+          const k = norm.toLowerCase();
+          if (seen.has(k)) return;
+          seen.add(k);
+          candidates.push({ address: norm, source, liquidityUsd: Number(liquidityUsd || 0) });
+        };
+
+        addPool(primaryPoolAddress, 'primary', 1e12);
+
+        // Query GeckoTerminal token pools for chain
+        try {
+          const gtSlug = chainId === 56 ? 'bsc' : chainId === 137 ? 'polygon_pos' : chainId === 1 ? 'eth' : '';
+          if (gtSlug && validAddr(tokenAddress)) {
+            const gtUrl = `${GT_PUBLIC_BASE}/networks/${gtSlug}/tokens/${normAddr(tokenAddress).toLowerCase()}/pools?page=1`;
+            const res = await fetchWithTimeout(gtUrl, { headers: { Accept: 'application/json;version=20230203' } }, 4500);
+            if (res.ok) {
+              const json = await res.json();
+              for (const p of json?.data || []) {
+                const pAddr = p?.attributes?.address || String(p?.id || '').replace(/^[^_]+_/i, '');
+                const liq = Number(p?.attributes?.reserve_in_usd || 0);
+                addPool(pAddr, 'geckoterminal', liq);
+              }
+            }
+          }
+        } catch (_) {}
+
+        // Query DexScreener token pairs endpoint (acts as dextools/dex pair discovery)
+        try {
+          if (validAddr(tokenAddress)) {
+            const dsUrl = `https://api.dexscreener.com/latest/dex/tokens/${normAddr(tokenAddress)}`;
+            const res = await fetchWithTimeout(dsUrl, {}, 4500);
+            if (res.ok) {
+              const json = await res.json();
+              const expectedChain = chainId === 56 ? 'bsc' : chainId === 137 ? 'polygon' : chainId === 1 ? 'ethereum' : '';
+              for (const pair of json?.pairs || []) {
+                if (expectedChain && String(pair?.chainId || '').toLowerCase() !== expectedChain) continue;
+                const liq = Number(pair?.liquidity?.usd || 0);
+                addPool(pair?.pairAddress, pair?.dexId || 'dexscreener', liq);
+              }
+            }
+          }
+        } catch (_) {}
+
+        // Keep primary first, then sort discovered pools by liquidity descending
+        const [primaryItem, ...rest] = candidates;
+        rest.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
+        return primaryItem ? [primaryItem, ...rest] : rest;
+      }
+
+      async function findFirstSimulatableRotonPool(pub, chainId, primaryPoolAddress, tokenAddress, tokenIn, tokenOut, amountInWei) {
+        const candidates = await discoverCandidatePoolsForToken(pub, chainId, tokenAddress, primaryPoolAddress);
+        const failures = [];
+        for (const cand of candidates) {
+          const sim = await canSimulateRotonDirect(pub, chainId, cand.address, tokenIn, tokenOut, amountInWei);
+          if (sim.ok) {
+            return { ok: true, poolAddress: cand.address, source: cand.source, sim, candidatesChecked: candidates.length };
+          }
+          failures.push(`${cand.address.slice(0, 8)}… (${cand.source}): ${sim.reason}`);
+        }
+        return {
+          ok: false,
+          poolAddress: primaryPoolAddress || '',
+          candidatesChecked: candidates.length,
+          reason: failures.length ? failures.join(' | ') : 'No candidate V2 pools found',
+        };
+      }
+
       async function canSimulateRotonDirect(pub, chainId, poolAddress, tokenIn, tokenOut, amountInWei) {
         const routerAddr = CHAIN_META[chainId]?.rotonRouter;
         if (!validAddr(routerAddr) || !validAddr(poolAddress)) return { ok: false, reason: 'No RotonRouter or poolAddress' };
@@ -1704,17 +1786,27 @@
         const hasRotonConfig = !forceKyber && !toTok.isStock && validAddr(CHAIN_META[chainId]?.rotonRouter) && validAddr(toTok.poolAddress);
 
         if (hasRotonConfig && tryRotonInSim) {
-          logMsg(`[ROTON SIM · 2B] Simulating RotonRouter swapDirect on ${CHAIN_META[chainId].name} (${toTok.symbol})...`);
-          const simCheck = await canSimulateRotonDirect(pub, chainId, toTok.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei);
-          if (simCheck.ok) {
+          logMsg(`[ROTON MULTI-POOL SIM] Discovering & simulating V2 pools for ${toTok.symbol} on ${CHAIN_META[chainId].name}...`);
+          const poolPick = await findFirstSimulatableRotonPool(
+            pub,
+            chainId,
+            toTok.poolAddress,
+            toTok.address,
+            effectiveSrcTok.address,
+            dstTok.address,
+            amountInWei
+          );
+          if (poolPick.ok) {
+            logMsg(`[ROTON SIM OK] Selected pool ${poolPick.poolAddress.slice(0, 10)}… (${poolPick.source}) after checking ${poolPick.candidatesChecked} pool(s).`);
             try {
-              txHash = await executeRotonSwap(chainId, toTok.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei, walletProvider, pub, signer, isSellBack);
+              txHash = await executeRotonSwap(chainId, poolPick.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei, walletProvider, pub, signer, isSellBack);
               usedEngine = 'RotonRouter';
+              toTok.poolAddress = poolPick.poolAddress;
             } catch (rotonExecErr) {
               logMsg(`[ROTON SWAP FALLBACK] RotonRouter execution failed (${rotonExecErr?.shortMessage || rotonExecErr?.message || rotonExecErr}); falling back to KyberSwap...`, true);
             }
           } else {
-            logMsg(`[ROTON SIM FAILED · FALLBACK] ${simCheck.reason} — trying KyberSwap router...`, true);
+            logMsg(`[ROTON MULTI-POOL SIM FAILED · FALLBACK] Checked ${poolPick.candidatesChecked} pool(s) (${poolPick.reason}) — trying KyberSwap router...`, true);
           }
         } else if (hasRotonConfig && !toTok.useMetaMaskSwap && chainId !== 4663) {
           txHash = await executeRotonSwap(chainId, toTok.poolAddress, effectiveSrcTok.address, dstTok.address, amountInWei, walletProvider, pub, signer, isSellBack);
@@ -2139,7 +2231,7 @@
 
         logMsg(`=== [STAGE 1B · BSC 56 · 24H TRENDING] Buying ${target.symbol} with ${bscAmountStr} WBNB ===`);
         const prevBal = BigInt(await new Contract(normAddr(target.address), ERC20_ABI, bscPub).balanceOf(owner));
-        await runSwap({ fromTok: bscWbnb, toTok: target, amountStr: bscAmountStr, isSellBack: false, waitReceipt: true });
+        await runSwap({ fromTok: bscWbnb, toTok: target, amountStr: bscAmountStr, isSellBack: false, waitReceipt: true, tryRotonInSim: true });
 
         const holdRes = await holdWithPriceAndStopTimer(bscPub, target);
         const settled = await waitForSettledBalance(bscPub, target.address, target.decimals || 18, prevBal);
@@ -2148,7 +2240,7 @@
         if (gainedWei > 0n && (autoSellBack || holdRes.triggeredTarget || holdRes.stoppedEarly)) {
           const sellAmtStr = formatUnits(gainedWei, target.decimals || 18);
           logMsg(`[STAGE 1B EXIT] Selling ${sellAmtStr} ${target.symbol} → WBNB...`);
-          await runSwap({ fromTok: bscWbnb, toTok: target, amountStr: sellAmtStr, isSellBack: true, waitReceipt: true });
+          await runSwap({ fromTok: bscWbnb, toTok: target, amountStr: sellAmtStr, isSellBack: true, waitReceipt: true, tryRotonInSim: true });
         }
         logMsg('=== [STAGE 1B COMPLETE] ===');
       }
@@ -2306,7 +2398,7 @@
 
         logMsg(`=== [STAGE 2C · BSC 56 · TOKENISED STOCK] Buying ${stockTok.symbol} with ${bscStockAmtStr} WBNB (~$0.01 gas) ===`);
         const prevStockBal = BigInt(await new Contract(normAddr(stockTok.address), ERC20_ABI, bscPub).balanceOf(owner));
-        await runSwap({ fromTok: bscWbnb, toTok: stockTok, amountStr: bscStockAmtStr, isSellBack: false, waitReceipt: true, forceKyber: true });
+        await runSwap({ fromTok: bscWbnb, toTok: stockTok, amountStr: bscStockAmtStr, isSellBack: false, waitReceipt: true, tryRotonInSim: true });
 
         const holdRes = await holdWithPriceAndStopTimer(bscPub, stockTok);
         const settledStock = await waitForSettledBalance(bscPub, stockTok.address, stockTok.decimals || 18, prevStockBal);
@@ -2319,7 +2411,7 @@
             amountStr: formatUnits(acquiredStockWei, stockTok.decimals || 18),
             isSellBack: true,
             waitReceipt: true,
-            forceKyber: true,
+            tryRotonInSim: true,
           });
         }
         logMsg('=== [STAGE 2C COMPLETE] ===');
