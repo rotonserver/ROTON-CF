@@ -570,72 +570,80 @@
     });
 
     async function startRazorpayCheckout() {
-      if (typeof window.Razorpay !== "function") {
-        logMsg("Razorpay checkout script not loaded.", true);
-        return;
-      }
+  if (typeof window.Razorpay !== "function") {
+    logMsg("Razorpay checkout script not loaded.", true);
+    return;
+  }
 
-      logMsg("Creating Razorpay order...");
-      try {
-        const res = await fetch(CREATE_ORDER_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ amount: 29900, currency: "INR", receipt: `pro_${Date.now()}` })
-        });
-        const orderData = await res.json();
-        if (!res.ok || orderData.status !== "ok") {
-          throw new Error(orderData.message || `HTTP ${res.status}`);
-        }
+  logMsg("Creating Razorpay order via URL params...");
+  try {
+    const orderParams = new URLSearchParams({
+      amount: "29900",
+      currency: "INR",
+      receipt: `pro_${Date.now()}`
+    });
 
-        const options = {
-          key: orderData.key_id,
-          amount: orderData.amount,
-          currency: orderData.currency,
-          name: "PulseIndia Screener",
-          description: "Pro Market Scanner (15+ Movers & Suggestor)",
-          order_id: orderData.order_id,
-          theme: { color: "#10b981" },
-          handler: async function (response) {
-            logMsg("Payment completed. Verifying signature...");
-            try {
-              const verifyRes = await fetch(VERIFY_PAYMENT_URL, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  razorpay_payment_id: response.razorpay_payment_id,
-                  razorpay_order_id: response.razorpay_order_id,
-                  razorpay_signature: response.razorpay_signature
-                })
-              });
-              const verifyJson = await verifyRes.json();
-              if (!verifyRes.ok || !verifyJson.verified) {
-                throw new Error(verifyJson.message || "Verification failed");
-              }
+    const res = await fetch(`${CREATE_ORDER_URL}?${orderParams.toString()}`, {
+      method: "GET",
+      headers: { "Accept": "application/json" }
+    });
 
-              localStorage.setItem("pulse_india_sub_key", verifyJson.sub_key);
-              subKeyInput.value = verifyJson.sub_key;
-              logMsg(`Pro Key issued & activated: ${verifyJson.sub_key}`);
-              fetchTrendingStocks();
-            } catch (vErr) {
-              logMsg(`Verification error: ${vErr.message}`, true);
-            }
-          },
-          modal: {
-            ondismiss: function () {
-              logMsg("Checkout modal closed by user.");
-            }
-          }
-        };
-
-        const rzp = new window.Razorpay(options);
-        rzp.on("payment.failed", function (resp) {
-          logMsg(`Payment failed: ${resp.error?.description || "Unknown error"}`, true);
-        });
-        rzp.open();
-      } catch (err) {
-        logMsg(`Checkout init error: ${err.message}`, true);
-      }
+    const orderData = await res.json();
+    if (!res.ok || orderData.status !== "ok") {
+      throw new Error(orderData.message || `HTTP ${res.status}`);
     }
+
+    const options = {
+      key: orderData.key_id,
+      amount: orderData.amount,
+      currency: orderData.currency,
+      name: "PulseIndia Screener",
+      description: "Pro Market Scanner (15+ Movers & Suggestor)",
+      order_id: orderData.order_id,
+      theme: { color: "#10b981" },
+      handler: async function (response) {
+        logMsg("Payment completed. Verifying signature via URL params...");
+        try {
+          const verifyParams = new URLSearchParams({
+            razorpay_payment_id: response.razorpay_payment_id,
+            razorpay_order_id: response.razorpay_order_id,
+            razorpay_signature: response.razorpay_signature
+          });
+
+          const verifyRes = await fetch(`${VERIFY_PAYMENT_URL}?${verifyParams.toString()}`, {
+            method: "GET",
+            headers: { "Accept": "application/json" }
+          });
+
+          const verifyJson = await verifyRes.json();
+          if (!verifyRes.ok || !verifyJson.verified) {
+            throw new Error(verifyJson.message || "Verification failed");
+          }
+
+          localStorage.setItem("pulse_india_sub_key", verifyJson.sub_key);
+          subKeyInput.value = verifyJson.sub_key;
+          logMsg(`Pro Key issued & activated: ${verifyJson.sub_key}`);
+          fetchTrendingStocks();
+        } catch (vErr) {
+          logMsg(`Verification error: ${vErr.message}`, true);
+        }
+      },
+      modal: {
+        ondismiss: function () {
+          logMsg("Checkout modal closed by user.");
+        }
+      }
+    };
+
+    const rzp = new window.Razorpay(options);
+    rzp.on("payment.failed", function (resp) {
+      logMsg(`Payment failed: ${resp.error?.description || "Unknown error"}`, true);
+    });
+    rzp.open();
+  } catch (err) {
+    logMsg(`Checkout init error: ${err.message}`, true);
+  }
+}
 
     document.getElementById("buy-pro-btn").addEventListener("click", startRazorpayCheckout);
 
