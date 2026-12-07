@@ -6,9 +6,7 @@
   <title>PulseIndia Screener | BSE &amp; NSE Trending Shares</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-  <!-- Add inside <head> -->
   <script src="https://s3.tradingview.com/tv.js"></script>
-
   <style>
     body {
       background-color: #060913;
@@ -57,43 +55,13 @@
   </header>
 
   <main class="max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
+    <!-- Top Summary Cards -->
     <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="glass-card rounded-xl p-4">
         <div class="text-xs text-slate-400 uppercase tracking-wider">Feed Status</div>
         <div id="feed-status" class="mt-1 text-lg font-bold text-amber-400">Connecting...</div>
         <div id="last-updated" class="mt-1 text-xs text-slate-500">Waiting for VPS response</div>
       </div>
-
-        <!-- Add inside <main> (Chart Modal) -->
-<div id="chart-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3">
-  <div class="glass-card rounded-xl w-full max-w-4xl overflow-hidden border border-slate-700">
-    <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-3">
-      <div>
-        <div id="chart-modal-title" class="text-sm font-bold text-white">Stock Chart</div>
-        <div id="chart-modal-sub" class="text-xs text-slate-400">BSE Intraday / Momentum View</div>
-      </div>
-      <div class="flex items-center gap-2">
-        <a
-          id="chart-external-link"
-          href="#"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="text-xs text-sky-400 hover:text-sky-300 underline px-2 py-1"
-        >
-          Open TradingView
-        </a>
-        <button
-          id="close-chart-btn"
-          class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg"
-        >
-          Close
-        </button>
-      </div>
-    </div>
-    <div id="tv-chart-container" class="w-full h-[380px] sm:h-[460px] bg-slate-950"></div>
-  </div>
-</div>
-
 
       <div class="glass-card rounded-xl p-4">
         <div class="text-xs text-slate-400 uppercase tracking-wider">Top Gainer</div>
@@ -114,6 +82,7 @@
       </div>
     </section>
 
+    <!-- Controls & Search Bar -->
     <section class="glass-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-2">
         <button data-filter="ALL" class="filter-btn bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">
@@ -143,6 +112,7 @@
       </div>
     </section>
 
+    <!-- Screener Data Table -->
     <section class="glass-card rounded-xl overflow-hidden">
       <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
         <h2 class="text-sm font-semibold text-white">Trending Shares (Momentum, Volume &amp; Suggestor)</h2>
@@ -188,6 +158,90 @@
       </div>
     </section>
 
+    <!-- Sample Trade & Setup Utility (Free Tier Preview) -->
+    <section id="sample-trade-panel" class="glass-card rounded-xl p-4 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div>
+          <h2 class="text-sm font-bold text-white">Sample Setup &amp; Paper-Trade Simulator</h2>
+          <p class="text-xs text-slate-400">
+            Try a simulated walkthrough on current screener movers to see how momentum score &amp; sizing behave.
+          </p>
+        </div>
+        <span class="px-2.5 py-1 rounded text-[11px] font-mono bg-sky-500/10 text-sky-300 border border-sky-500/30">
+          SIMULATION ONLY • NO REAL ORDER
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label for="sim-stock-select" class="block text-[11px] uppercase tracking-wider text-slate-400 mb-1">
+            Select Stock
+          </label>
+          <select
+            id="sim-stock-select"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+          >
+            <option value="">Waiting for stocks...</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="sim-capital-input" class="block text-[11px] uppercase tracking-wider text-slate-400 mb-1">
+            Sample Capital (₹)
+          </label>
+          <input
+            id="sim-capital-input"
+            type="number"
+            min="500"
+            step="500"
+            value="10000"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
+          />
+        </div>
+
+        <div>
+          <label for="sim-risk-select" class="block text-[11px] uppercase tracking-wider text-slate-400 mb-1">
+            Sample Risk Profile
+          </label>
+          <select
+            id="sim-risk-select"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+          >
+            <option value="conservative">Conservative (1.5% Stop / 3.0% Target)</option>
+            <option value="balanced" selected>Balanced (2.5% Stop / 5.0% Target)</option>
+            <option value="aggressive">Aggressive (4.0% Stop / 8.0% Target)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="sim-output" class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-950/80 border border-slate-800 rounded-lg p-3">
+        <div>
+          <div class="text-[11px] text-slate-400">Est. Shares</div>
+          <div id="sim-qty" class="mt-0.5 text-sm font-mono font-bold text-white">--</div>
+          <div id="sim-entry" class="text-[11px] font-mono text-slate-400">Entry: --</div>
+        </div>
+
+        <div>
+          <div class="text-[11px] text-slate-400">Sample Stop (-%)</div>
+          <div id="sim-stop" class="mt-0.5 text-sm font-mono font-bold text-rose-400">--</div>
+          <div id="sim-max-loss" class="text-[11px] font-mono text-rose-300/80">Est. Risk: --</div>
+        </div>
+
+        <div>
+          <div class="text-[11px] text-slate-400">Sample Target (+%)</div>
+          <div id="sim-target" class="mt-0.5 text-sm font-mono font-bold text-emerald-400">--</div>
+          <div id="sim-est-gain" class="text-[11px] font-mono text-emerald-300/80">Est. Gain: --</div>
+        </div>
+
+        <div>
+          <div class="text-[11px] text-slate-400">Screener Signal</div>
+          <div id="sim-signal" class="mt-0.5 text-sm font-bold text-amber-300">--</div>
+          <div id="sim-score" class="text-[11px] font-mono text-slate-400">Score: --</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Diagnostic Console -->
     <section class="glass-card rounded-xl p-4">
       <div class="flex items-center justify-between mb-2">
         <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">System &amp; API Log</span>
@@ -198,6 +252,36 @@
       </div>
     </section>
   </main>
+
+  <!-- In-Page Chart Modal (Placed outside grid sections) -->
+  <div id="chart-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="glass-card rounded-xl w-full max-w-4xl overflow-hidden border border-slate-700">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-3">
+        <div>
+          <div id="chart-modal-title" class="text-sm font-bold text-white">Stock Chart</div>
+          <div id="chart-modal-sub" class="text-xs text-slate-400">BSE Intraday / Momentum View</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <a
+            id="chart-external-link"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-xs text-sky-400 hover:text-sky-300 underline px-2 py-1"
+          >
+            Open TradingView
+          </a>
+          <button
+            id="close-chart-btn"
+            class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+      <div id="tv-chart-container" class="w-full h-[380px] sm:h-[460px] bg-slate-950"></div>
+    </div>
+  </div>
 
   <footer class="border-t border-slate-800/80 bg-slate-950 py-4 px-4 text-center text-xs text-slate-500">
     <p>
@@ -223,6 +307,12 @@
       ]
     };
 
+    const RISK_PRESETS = {
+      conservative: { stopPct: 1.5, targetPct: 3.0 },
+      balanced: { stopPct: 2.5, targetPct: 5.0 },
+      aggressive: { stopPct: 4.0, targetPct: 8.0 }
+    };
+
     let allStocks = [];
     let currentExchangeFilter = "ALL";
     let searchQuery = "";
@@ -235,6 +325,16 @@
     const rowCount = document.getElementById("row-count");
     const consoleLog = document.getElementById("console-log");
     const subKeyInput = document.getElementById("sub-key-input");
+
+    const chartModal = document.getElementById("chart-modal");
+    const chartModalTitle = document.getElementById("chart-modal-title");
+    const chartModalSub = document.getElementById("chart-modal-sub");
+    const chartExternalLink = document.getElementById("chart-external-link");
+    const tvContainer = document.getElementById("tv-chart-container");
+
+    const simStockSelect = document.getElementById("sim-stock-select");
+    const simCapitalInput = document.getElementById("sim-capital-input");
+    const simRiskSelect = document.getElementById("sim-risk-select");
 
     function logMsg(msg, isError = false) {
       const line = document.createElement("div");
@@ -301,6 +401,7 @@
       proBanner.classList.toggle("hidden", tier === "PRO");
 
       updateSummaryCards(allStocks);
+      syncSimulatorDropdown(allStocks);
       renderTable();
     }
 
@@ -314,6 +415,54 @@
       const topVol = [...stocks].sort((a, b) => Number(b.volume) - Number(a.volume))[0];
       document.getElementById("top-vol-symbol").textContent = `${topVol.symbol} (${topVol.exchange})`;
       document.getElementById("top-vol-qty").textContent = `${Number(topVol.volume).toLocaleString("en-IN")} shares`;
+    }
+
+    function syncSimulatorDropdown(stocks) {
+      if (!simStockSelect) return;
+      const previousValue = simStockSelect.value;
+
+      if (!stocks.length) {
+        simStockSelect.innerHTML = `<option value="">No stocks loaded</option>`;
+        updateSampleSimulation();
+        return;
+      }
+
+      simStockSelect.innerHTML = stocks
+        .map((s, idx) => {
+          const ltp = Number(s.ltp || 0).toFixed(2);
+          return `<option value="${idx}">${s.symbol} (${s.exchange}) — ₹${ltp}</option>`;
+        })
+        .join("");
+
+      if (previousValue && Number(previousValue) < stocks.length) {
+        simStockSelect.value = previousValue;
+      }
+      updateSampleSimulation();
+    }
+
+    function updateSampleSimulation() {
+      if (!allStocks.length) return;
+      const idx = Number(simStockSelect.value || 0);
+      const stock = allStocks[idx] || allStocks[0];
+      const ltp = Number(stock.ltp || 0);
+      const capital = Math.max(0, Number(simCapitalInput.value || 0));
+      const preset = RISK_PRESETS[simRiskSelect.value] || RISK_PRESETS.balanced;
+
+      const qty = ltp > 0 ? Math.floor(capital / ltp) : 0;
+      const deployed = qty * ltp;
+      const stopPrice = ltp * (1 - preset.stopPct / 100);
+      const targetPrice = ltp * (1 + preset.targetPct / 100);
+      const estLoss = qty * (ltp - stopPrice);
+      const estGain = qty * (targetPrice - ltp);
+
+      document.getElementById("sim-qty").textContent = `${qty.toLocaleString("en-IN")} shares`;
+      document.getElementById("sim-entry").textContent = `Entry ₹${ltp.toFixed(2)} (₹${deployed.toLocaleString("en-IN", { maximumFractionDigits: 0 })})`;
+      document.getElementById("sim-stop").textContent = `₹${stopPrice.toFixed(2)}`;
+      document.getElementById("sim-max-loss").textContent = `Est. Risk: -₹${estLoss.toFixed(2)} (-${preset.stopPct}%)`;
+      document.getElementById("sim-target").textContent = `₹${targetPrice.toFixed(2)}`;
+      document.getElementById("sim-est-gain").textContent = `Est. Gain: +₹${estGain.toFixed(2)} (+${preset.targetPct}%)`;
+      document.getElementById("sim-signal").textContent = stock.signal || "Momentum Push";
+      document.getElementById("sim-score").textContent = `Score: ${Number(stock.score ?? 0)}/100`;
     }
 
     function renderTable() {
@@ -342,7 +491,8 @@
         const badgeColor = stock.exchange === "BSE"
           ? "bg-amber-500/10 text-amber-300 border-amber-500/30"
           : "bg-sky-500/10 text-sky-300 border-sky-500/30";
-        const chartUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(stock.exchange + ":" + stock.symbol)}`;
+        const tvSymbol = `${stock.exchange}:${stock.symbol}`;
+        const safeName = String(stock.name || stock.symbol).replace(/"/g, "&quot;");
 
         return `
           <tr class="hover:bg-slate-900/70 transition">
@@ -369,62 +519,57 @@
               <div class="text-[11px] font-mono text-slate-400">Score: ${score}/100</div>
             </td>
             <td class="px-4 py-3 text-center">
-
-                // Replace the "View" link in renderTable() with a button that opens the in-page chart modal:
-// <button type="button" data-chart-symbol="${stock.exchange}:${stock.symbol}" data-chart-name="${stock.name || stock.symbol}" class="chart-btn text-xs text-sky-400 hover:text-sky-300 underline">Chart</button>
-
-const chartModal = document.getElementById("chart-modal");
-const chartModalTitle = document.getElementById("chart-modal-title");
-const chartModalSub = document.getElementById("chart-modal-sub");
-const chartExternalLink = document.getElementById("chart-external-link");
-const tvContainer = document.getElementById("tv-chart-container");
-
-function openStockChart(tvSymbol, companyName) {
-  chartModalTitle.textContent = `${tvSymbol} — ${companyName}`;
-  chartModalSub.textContent = "Interactive Chart (NSE/BSE availability depends on TradingView feed)";
-  chartExternalLink.href = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`;
-  chartModal.classList.remove("hidden");
-  tvContainer.innerHTML = `<div id="tv_widget_inner" class="w-full h-full"></div>`;
-
-  if (window.TradingView && typeof window.TradingView.widget === "function") {
-    new window.TradingView.widget({
-      autosize: true,
-      symbol: tvSymbol,
-      interval: "15",
-      timezone: "Asia/Kolkata",
-      theme: "dark",
-      style: "1",
-      locale: "en",
-      enable_publishing: false,
-      allow_symbol_change: true,
-      container_id: "tv_widget_inner"
-    });
-  } else {
-    tvContainer.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-slate-400 p-4 text-center">Chart script unavailable. Use "Open TradingView" above.</div>`;
-  }
-}
-
-document.getElementById("close-chart-btn").addEventListener("click", () => {
-  chartModal.classList.add("hidden");
-  tvContainer.innerHTML = "";
-});
-
-tbody.addEventListener("click", (e) => {
-  const btn = e.target.closest(".chart-btn");
-  if (!btn) return;
-  openStockChart(btn.dataset.chartSymbol, btn.dataset.chartName);
-});
-
-
+              <button
+                type="button"
+                data-chart-symbol="${tvSymbol}"
+                data-chart-name="${safeName}"
+                class="chart-btn text-xs text-sky-400 hover:text-sky-300 underline"
+              >
+                Chart
+              </button>
             </td>
           </tr>
         `;
       }).join("");
     }
 
+    function openStockChart(tvSymbol, companyName) {
+      chartModalTitle.textContent = `${tvSymbol} — ${companyName}`;
+      chartModalSub.textContent = "Interactive Chart (NSE/BSE availability depends on TradingView feed)";
+      chartExternalLink.href = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`;
+      chartModal.classList.remove("hidden");
+      tvContainer.innerHTML = `<div id="tv_widget_inner" class="w-full h-full"></div>`;
 
+      if (window.TradingView && typeof window.TradingView.widget === "function") {
+        new window.TradingView.widget({
+          autosize: true,
+          symbol: tvSymbol,
+          interval: "15",
+          timezone: "Asia/Kolkata",
+          theme: "dark",
+          style: "1",
+          locale: "en",
+          enable_publishing: false,
+          allow_symbol_change: true,
+          container_id: "tv_widget_inner"
+        });
+      } else {
+        tvContainer.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-slate-400 p-4 text-center">Chart script unavailable. Use "Open TradingView" above.</div>`;
+      }
+    }
 
-        async function startRazorpayCheckout() {
+    document.getElementById("close-chart-btn").addEventListener("click", () => {
+      chartModal.classList.add("hidden");
+      tvContainer.innerHTML = "";
+    });
+
+    tbody.addEventListener("click", (e) => {
+      const btn = e.target.closest(".chart-btn");
+      if (!btn) return;
+      openStockChart(btn.dataset.chartSymbol, btn.dataset.chartName);
+    });
+
+    async function startRazorpayCheckout() {
       if (typeof window.Razorpay !== "function") {
         logMsg("Razorpay checkout script not loaded.", true);
         return;
@@ -522,6 +667,10 @@ tbody.addEventListener("click", (e) => {
         renderTable();
       });
     });
+
+    simStockSelect.addEventListener("change", updateSampleSimulation);
+    simCapitalInput.addEventListener("input", updateSampleSimulation);
+    simRiskSelect.addEventListener("change", updateSampleSimulation);
 
     fetchTrendingStocks();
     setInterval(fetchTrendingStocks, 60000);
