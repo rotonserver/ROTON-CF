@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PulseIndia Screener | BSE & NSE Trending Shares</title>
-  <script src="https://tailwindcss.com"></script>
+  <title>PulseIndia Screener | BSE &amp; NSE Trending Shares</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <style>
     body {
       background-color: #060913;
@@ -20,7 +21,6 @@
 </head>
 <body class="min-h-screen flex flex-col justify-between">
 
-  <!-- Top Navigation -->
   <header class="border-b border-slate-800 bg-slate-950/90 sticky top-0 z-30">
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
@@ -29,11 +29,10 @@
         </div>
         <div>
           <h1 class="text-lg font-bold tracking-tight text-white">PulseIndia Screener</h1>
-          <p class="text-xs text-slate-400">BSE &amp; NSE Live Momentum &amp; Volume Scanner</p>
+          <p class="text-xs text-slate-400">BSE &amp; NSE Momentum, Volume &amp; Setup Scanner</p>
         </div>
       </div>
 
-      <!-- Subscription Key & Status -->
       <div class="flex flex-wrap items-center gap-2">
         <span id="tier-badge" class="px-2.5 py-1 rounded text-xs font-mono font-semibold bg-slate-800 text-amber-300 border border-slate-700">
           TIER: FREE
@@ -54,10 +53,7 @@
     </div>
   </header>
 
-  <!-- Main Content -->
   <main class="max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
-
-    <!-- Top Summary Cards -->
     <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="glass-card rounded-xl p-4">
         <div class="text-xs text-slate-400 uppercase tracking-wider">Feed Status</div>
@@ -84,7 +80,6 @@
       </div>
     </section>
 
-    <!-- Controls & Search Bar -->
     <section class="glass-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-2">
         <button data-filter="ALL" class="filter-btn bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">
@@ -114,10 +109,9 @@
       </div>
     </section>
 
-    <!-- Screener Data Table -->
     <section class="glass-card rounded-xl overflow-hidden">
       <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-white">Trending Shares (Momentum &amp; Volume)</h2>
+        <h2 class="text-sm font-semibold text-white">Trending Shares (Momentum, Volume &amp; Suggestor)</h2>
         <span id="row-count" class="text-xs font-mono text-slate-400">0 stocks loaded</span>
       </div>
 
@@ -130,12 +124,13 @@
               <th class="px-4 py-3 text-right">LTP (₹)</th>
               <th class="px-4 py-3 text-right">Change %</th>
               <th class="px-4 py-3 text-right">Traded Volume</th>
+              <th class="px-4 py-3">Suggestor</th>
               <th class="px-4 py-3 text-center">Chart</th>
             </tr>
           </thead>
           <tbody id="screener-tbody" class="divide-y divide-slate-800/70 text-sm">
             <tr>
-              <td colspan="6" class="px-4 py-8 text-center text-slate-500 text-xs">
+              <td colspan="7" class="px-4 py-8 text-center text-slate-500 text-xs">
                 Loading trending shares...
               </td>
             </tr>
@@ -143,16 +138,15 @@
         </table>
       </div>
 
-      <!-- Pro Upgrade Banner -->
       <div id="pro-banner" class="hidden bg-gradient-to-r from-amber-500/10 via-emerald-500/10 to-slate-900 border-t border-amber-500/30 px-4 py-4 flex flex-wrap items-center justify-between gap-4">
         <div>
           <p class="text-sm font-semibold text-amber-300">Unlock Full Market Scanner (Pro Tier)</p>
           <p class="text-xs text-slate-400 mt-0.5">
-            Free tier displays top 3 movers. Activate a Pro Access Key to view all 15+ real-time BSE &amp; NSE breakouts.
+            Free tier displays top 3 movers. Activate a Pro Access Key to view all 15+ real-time BSE breakouts &amp; suggestor scores.
           </p>
         </div>
         <button
-          onclick="alert('Connect your Razorpay payment link here to issue Pro Access Keys.')"
+          id="buy-pro-btn"
           class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-4 py-2 rounded-lg transition"
         >
           Get Pro Key (₹299/mo)
@@ -160,7 +154,6 @@
       </div>
     </section>
 
-    <!-- Diagnostic Console -->
     <section class="glass-card rounded-xl p-4">
       <div class="flex items-center justify-between mb-2">
         <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">System &amp; API Log</span>
@@ -170,18 +163,19 @@
         <div>[Init] Screener UI ready.</div>
       </div>
     </section>
-
   </main>
 
-  <!-- Compliance Footer -->
   <footer class="border-t border-slate-800/80 bg-slate-950 py-4 px-4 text-center text-xs text-slate-500">
     <p>
-      Disclaimer: Objective market data screener for informational purposes only. Not SEBI-registered investment advice.
+      Disclaimer: Objective market data screener &amp; rule-based momentum scanner for informational purposes only. Not SEBI-registered investment advice.
     </p>
   </footer>
-  <!-- Inline Application Script -->
+
   <script type="module">
-    const VPS_API_URL = "https://roton.store/BSE";
+    const VPS_BASE_URL = "https://roton.store";
+    const SCREENER_URL = `${VPS_BASE_URL}/BSE`;
+    const CREATE_ORDER_URL = `${VPS_BASE_URL}/api/create-order`;
+    const VERIFY_PAYMENT_URL = `${VPS_BASE_URL}/api/verify-payment`;
     const USE_MOCK_FALLBACK = true;
 
     const MOCK_DATA = {
@@ -189,9 +183,9 @@
       tier: "FREE",
       updatedAt: Math.floor(Date.now() / 1000),
       stocks: [
-        { exchange: "BSE", symbol: "TATASTEEL", name: "Tata Steel Ltd.", ltp: 154.80, changePct: 4.65, volume: 18450210 },
-        { exchange: "NSE", symbol: "INFY", name: "Infosys Ltd.", ltp: 1892.40, changePct: 3.12, volume: 9420110 },
-        { exchange: "BSE", symbol: "ZOMATO", name: "Zomato Ltd.", ltp: 268.15, changePct: 5.80, volume: 32100450 }
+        { exchange: "BSE", symbol: "TATASTEEL", name: "Tata Steel Ltd.", ltp: 154.80, changePct: 4.65, volume: 18450210, score: 69, signal: "Momentum Push" },
+        { exchange: "NSE", symbol: "INFY", name: "Infosys Ltd.", ltp: 1892.40, changePct: 3.12, volume: 9420110, score: 43, signal: "Momentum Push" },
+        { exchange: "BSE", symbol: "ZOMATO", name: "Zomato Ltd.", ltp: 268.15, changePct: 5.80, volume: 32100450, score: 98, signal: "High-Vol Breakout" }
       ]
     };
 
@@ -224,10 +218,10 @@
       const subKey = localStorage.getItem("pulse_india_sub_key") || "";
       feedStatus.textContent = "Syncing...";
       feedStatus.className = "mt-1 text-lg font-bold text-sky-400";
-      logMsg(`Requesting ${VPS_API_URL}...`);
+      logMsg(`Requesting ${SCREENER_URL}...`);
 
       try {
-        const response = await fetch(VPS_API_URL, {
+        const response = await fetch(SCREENER_URL, {
           method: "GET",
           headers: {
             "Accept": "application/json",
@@ -302,17 +296,19 @@
       rowCount.textContent = `${filtered.length} stocks shown`;
 
       if (!filtered.length) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-500 text-xs">No matching stocks found.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-500 text-xs">No matching stocks found.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = filtered.map(stock => {
         const pct = Number(stock.changePct || 0);
         const isPos = pct >= 0;
+        const score = Number(stock.score ?? 0);
+        const signal = stock.signal || "Watchlist";
         const badgeColor = stock.exchange === "BSE"
           ? "bg-amber-500/10 text-amber-300 border-amber-500/30"
           : "bg-sky-500/10 text-sky-300 border-sky-500/30";
-        const chartUrl = `https://tradingview.com{encodeURIComponent(stock.exchange + ":" + stock.symbol)}`;
+        const chartUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(stock.exchange + ":" + stock.symbol)}`;
 
         return `
           <tr class="hover:bg-slate-900/70 transition">
@@ -334,6 +330,10 @@
             <td class="px-4 py-3 text-right font-mono text-slate-300">
               ${Number(stock.volume || 0).toLocaleString("en-IN")}
             </td>
+            <td class="px-4 py-3">
+              <div class="text-xs font-semibold text-emerald-300">${signal}</div>
+              <div class="text-[11px] font-mono text-slate-400">Score: ${score}/100</div>
+            </td>
             <td class="px-4 py-3 text-center">
               <a href="${chartUrl}" target="_blank" rel="noopener noreferrer" class="text-xs text-sky-400 hover:text-sky-300 underline">
                 View
@@ -343,6 +343,76 @@
         `;
       }).join("");
     }
+
+    async function startRazorpayCheckout() {
+      if (typeof window.Razorpay !== "function") {
+        logMsg("Razorpay checkout script not loaded.", true);
+        return;
+      }
+
+      logMsg("Creating Razorpay order...");
+      try {
+        const res = await fetch(CREATE_ORDER_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ amount: 29900, currency: "INR", receipt: `pro_${Date.now()}` })
+        });
+        const orderData = await res.json();
+        if (!res.ok || orderData.status !== "ok") {
+          throw new Error(orderData.message || `HTTP ${res.status}`);
+        }
+
+        const options = {
+          key: orderData.key_id,
+          amount: orderData.amount,
+          currency: orderData.currency,
+          name: "PulseIndia Screener",
+          description: "Pro Market Scanner (15+ Movers & Suggestor)",
+          order_id: orderData.order_id,
+          theme: { color: "#10b981" },
+          handler: async function (response) {
+            logMsg("Payment completed. Verifying signature...");
+            try {
+              const verifyRes = await fetch(VERIFY_PAYMENT_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_signature: response.razorpay_signature
+                })
+              });
+              const verifyJson = await verifyRes.json();
+              if (!verifyRes.ok || !verifyJson.verified) {
+                throw new Error(verifyJson.message || "Verification failed");
+              }
+
+              localStorage.setItem("pulse_india_sub_key", verifyJson.sub_key);
+              subKeyInput.value = verifyJson.sub_key;
+              logMsg(`Pro Key issued & activated: ${verifyJson.sub_key}`);
+              fetchTrendingStocks();
+            } catch (vErr) {
+              logMsg(`Verification error: ${vErr.message}`, true);
+            }
+          },
+          modal: {
+            ondismiss: function () {
+              logMsg("Checkout modal closed by user.");
+            }
+          }
+        };
+
+        const rzp = new window.Razorpay(options);
+        rzp.on("payment.failed", function (resp) {
+          logMsg(`Payment failed: ${resp.error?.description || "Unknown error"}`, true);
+        });
+        rzp.open();
+      } catch (err) {
+        logMsg(`Checkout init error: ${err.message}`, true);
+      }
+    }
+
+    document.getElementById("buy-pro-btn").addEventListener("click", startRazorpayCheckout);
 
     document.getElementById("save-key-btn").addEventListener("click", () => {
       const val = subKeyInput.value.trim();
