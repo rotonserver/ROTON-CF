@@ -2548,8 +2548,7 @@
             if (typeof step?.text === 'string' && step.text) parts.push(step.text);
           }
         }
-        return parts.join('
-').trim();
+        return parts.join('\n').trim();
       }
 
       async function askAiTradeCopilot(promptText) {
