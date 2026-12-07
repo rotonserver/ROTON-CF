@@ -6,6 +6,9 @@
   <title>PulseIndia Screener | BSE &amp; NSE Trending Shares</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <!-- Add inside <head> -->
+  <script src="https://s3.tradingview.com/tv.js"></script>
+
   <style>
     body {
       background-color: #060913;
@@ -60,6 +63,37 @@
         <div id="feed-status" class="mt-1 text-lg font-bold text-amber-400">Connecting...</div>
         <div id="last-updated" class="mt-1 text-xs text-slate-500">Waiting for VPS response</div>
       </div>
+
+        <!-- Add inside <main> (Chart Modal) -->
+<div id="chart-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3">
+  <div class="glass-card rounded-xl w-full max-w-4xl overflow-hidden border border-slate-700">
+    <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-3">
+      <div>
+        <div id="chart-modal-title" class="text-sm font-bold text-white">Stock Chart</div>
+        <div id="chart-modal-sub" class="text-xs text-slate-400">BSE Intraday / Momentum View</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <a
+          id="chart-external-link"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-xs text-sky-400 hover:text-sky-300 underline px-2 py-1"
+        >
+          Open TradingView
+        </a>
+        <button
+          id="close-chart-btn"
+          class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg"
+        >
+          Close
+        </button>
+      </div>
+    </div>
+    <div id="tv-chart-container" class="w-full h-[380px] sm:h-[460px] bg-slate-950"></div>
+  </div>
+</div>
+
 
       <div class="glass-card rounded-xl p-4">
         <div class="text-xs text-slate-400 uppercase tracking-wider">Top Gainer</div>
@@ -335,16 +369,62 @@
               <div class="text-[11px] font-mono text-slate-400">Score: ${score}/100</div>
             </td>
             <td class="px-4 py-3 text-center">
-              <a href="${chartUrl}" target="_blank" rel="noopener noreferrer" class="text-xs text-sky-400 hover:text-sky-300 underline">
-                View
-              </a>
+
+                // Replace the "View" link in renderTable() with a button that opens the in-page chart modal:
+// <button type="button" data-chart-symbol="${stock.exchange}:${stock.symbol}" data-chart-name="${stock.name || stock.symbol}" class="chart-btn text-xs text-sky-400 hover:text-sky-300 underline">Chart</button>
+
+const chartModal = document.getElementById("chart-modal");
+const chartModalTitle = document.getElementById("chart-modal-title");
+const chartModalSub = document.getElementById("chart-modal-sub");
+const chartExternalLink = document.getElementById("chart-external-link");
+const tvContainer = document.getElementById("tv-chart-container");
+
+function openStockChart(tvSymbol, companyName) {
+  chartModalTitle.textContent = `${tvSymbol} — ${companyName}`;
+  chartModalSub.textContent = "Interactive Chart (NSE/BSE availability depends on TradingView feed)";
+  chartExternalLink.href = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`;
+  chartModal.classList.remove("hidden");
+  tvContainer.innerHTML = `<div id="tv_widget_inner" class="w-full h-full"></div>`;
+
+  if (window.TradingView && typeof window.TradingView.widget === "function") {
+    new window.TradingView.widget({
+      autosize: true,
+      symbol: tvSymbol,
+      interval: "15",
+      timezone: "Asia/Kolkata",
+      theme: "dark",
+      style: "1",
+      locale: "en",
+      enable_publishing: false,
+      allow_symbol_change: true,
+      container_id: "tv_widget_inner"
+    });
+  } else {
+    tvContainer.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-slate-400 p-4 text-center">Chart script unavailable. Use "Open TradingView" above.</div>`;
+  }
+}
+
+document.getElementById("close-chart-btn").addEventListener("click", () => {
+  chartModal.classList.add("hidden");
+  tvContainer.innerHTML = "";
+});
+
+tbody.addEventListener("click", (e) => {
+  const btn = e.target.closest(".chart-btn");
+  if (!btn) return;
+  openStockChart(btn.dataset.chartSymbol, btn.dataset.chartName);
+});
+
+
             </td>
           </tr>
         `;
       }).join("");
     }
 
-    async function startRazorpayCheckout() {
+
+
+        async function startRazorpayCheckout() {
       if (typeof window.Razorpay !== "function") {
         logMsg("Razorpay checkout script not loaded.", true);
         return;
