@@ -234,25 +234,25 @@
           </div>
           <div>
             <label for="trade-amount" class="block text-xs text-slate-400 mb-1">
-              1A/1B BSC (<span id="amount-from-symbol" class="text-emerald-300">WBNB</span>)
+              1A/1B BSC ($ USD in <span id="amount-from-symbol" class="text-emerald-300">WBNB</span>)
             </label>
-            <input id="trade-amount" type="text" value="0.0001" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-white" />
-            <div id="usd-est-bsc" class="mt-1 text-[11px] font-mono text-slate-400">≈ $0.00</div>
+            <input id="trade-amount" type="text" value="0.10" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-white" />
+            <div id="usd-est-bsc" class="mt-1 text-[11px] font-mono text-slate-400">≈ 0.000167 WBNB</div>
           </div>
           <div>
-            <label for="poly-usdc-amount" class="block text-xs text-slate-400 mb-1">2A Polygon USDC ($)</label>
+            <label for="poly-usdc-amount" class="block text-xs text-slate-400 mb-1">2A Polygon USDC ($ USD)</label>
             <input id="poly-usdc-amount" type="text" value="0.10" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-purple-300" />
-            <div id="usd-est-poly" class="mt-1 text-[11px] font-mono text-slate-400">≈ $0.10</div>
+            <div id="usd-est-poly" class="mt-1 text-[11px] font-mono text-slate-400">≈ 0.1000 USDC</div>
           </div>
           <div>
-            <label for="rh-weth-amount" class="block text-xs text-slate-400 mb-1">2B Robinhood WETH/ETH</label>
-            <input id="rh-weth-amount" type="text" value="0.00005" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-sky-300" />
-            <div id="usd-est-rh" class="mt-1 text-[11px] font-mono text-slate-400">≈ $0.00</div>
+            <label for="rh-weth-amount" class="block text-xs text-slate-400 mb-1">2B Robinhood WETH ($ USD)</label>
+            <input id="rh-weth-amount" type="text" value="0.10" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-sky-300" />
+            <div id="usd-est-rh" class="mt-1 text-[11px] font-mono text-slate-400">≈ 0.000050 WETH</div>
           </div>
           <div>
-            <label for="eth-weth-amount" class="block text-xs text-slate-400 mb-1">2C BSC WBNB/BNB</label>
-            <input id="eth-weth-amount" type="text" value="0.00004" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-indigo-300" />
-            <div id="usd-est-eth" class="mt-1 text-[11px] font-mono text-slate-400">≈ $0.00</div>
+            <label for="eth-weth-amount" class="block text-xs text-slate-400 mb-1">2C BSC Stocks ($ USD in WBNB)</label>
+            <input id="eth-weth-amount" type="text" value="0.10" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-indigo-300" />
+            <div id="usd-est-eth" class="mt-1 text-[11px] font-mono text-slate-400">≈ 0.000167 WBNB</div>
           </div>
           <div class="flex flex-col justify-between">
             <div>
@@ -1239,6 +1239,21 @@
         return val >= 0.01 || val === 0 ? `$${val.toFixed(2)}` : `$${val.toFixed(4)}`;
       }
 
+      function usdToTokenAmountStr(usdAmountStr, tokenObj) {
+        const usdVal = Number(String(usdAmountStr || '').trim());
+        if (!Number.isFinite(usdVal) || usdVal <= 0) {
+          throw new Error('Enter a valid USD ($) trade amount greater than 0.');
+        }
+        const sym = tokenObj?.symbol || 'USDC';
+        const unitUsd = getTokenUsdPrice(sym);
+        if (!unitUsd || unitUsd <= 0) {
+          throw new Error(`Missing live USD price for ${sym}; click Refresh Balances first.`);
+        }
+        const tokenAmt = usdVal / unitUsd;
+        const dec = Math.min(8, Number(tokenObj?.decimals ?? 18));
+        return tokenAmt.toFixed(dec).replace(/\.?0+$/, '');
+      }
+
       function formatHumanToken(wei, decimals = 18, symbol = '') {
         const num = Number(formatUnits(wei || 0n, decimals));
         const amtStr = num === 0 ? '0.0000' : num < 0.0001 ? num.toFixed(6) : num.toFixed(5);
@@ -1247,20 +1262,26 @@
       }
 
       function updateTradeInputUsdHints() {
-        const bscVal = Number(document.getElementById('trade-amount')?.value || 0);
-        const polyVal = Number(document.getElementById('poly-usdc-amount')?.value || 0);
-        const rhVal = Number(document.getElementById('rh-weth-amount')?.value || 0);
-        const ethVal = Number(document.getElementById('eth-weth-amount')?.value || 0);
+        const bscUsd = Number(document.getElementById('trade-amount')?.value || 0);
+        const polyUsd = Number(document.getElementById('poly-usdc-amount')?.value || 0);
+        const rhUsd = Number(document.getElementById('rh-weth-amount')?.value || 0);
+        const bscStockUsd = Number(document.getElementById('eth-weth-amount')?.value || 0);
+
+        const bscSym = selectedFromToken?.chainId === 56 ? selectedFromToken.symbol : 'WBNB';
+        const bscPx = getTokenUsdPrice(bscSym) || 600;
+        const polyPx = getTokenUsdPrice('USDC') || 1;
+        const rhPx = getTokenUsdPrice('WETH') || 2000;
+        const wbnbPx = getTokenUsdPrice('WBNB') || 600;
 
         const bscEl = document.getElementById('usd-est-bsc');
         const polyEl = document.getElementById('usd-est-poly');
         const rhEl = document.getElementById('usd-est-rh');
         const ethEl = document.getElementById('usd-est-eth');
 
-        if (bscEl) bscEl.textContent = `≈ ${formatUsdValue(bscVal, selectedFromToken?.chainId === 56 ? selectedFromToken.symbol : 'WBNB')}`;
-        if (polyEl) polyEl.textContent = `≈ ${formatUsdValue(polyVal, 'USDC')}`;
-        if (rhEl) rhEl.textContent = `≈ ${formatUsdValue(rhVal, 'WETH')}`;
-        if (ethEl) ethEl.textContent = `≈ ${formatUsdValue(ethVal, 'WETH')}`;
+        if (bscEl) bscEl.textContent = `≈ ${(bscUsd / bscPx).toFixed(6)} ${bscSym}`;
+        if (polyEl) polyEl.textContent = `≈ ${(polyUsd / polyPx).toFixed(4)} USDC`;
+        if (rhEl) rhEl.textContent = `≈ ${(rhUsd / rhPx).toFixed(6)} WETH`;
+        if (ethEl) ethEl.textContent = `≈ ${(bscStockUsd / wbnbPx).toFixed(6)} WBNB`;
       }
 
       function getTokenBalanceWei(tok) {
@@ -1922,12 +1943,13 @@
 
       async function runStage1ABscBase() {
         if (!walletAddress) throw new Error('Connect wallet first.');
-        const bscAmountStr = (document.getElementById('trade-amount')?.value || '0.0001').trim() || '0.0001';
+        await refreshLiveUsdPrices();
+        const bscWbnb = WALLET_FROM_TOKENS.find((t) => t.id === 'from-bsc-wbnb');
+        const bscUsdStr = (document.getElementById('trade-amount')?.value || '0.10').trim() || '0.10';
+        const bscAmountStr = usdToTokenAmountStr(bscUsdStr, bscWbnb);
         const autoSellBack = Boolean(document.getElementById('chk-auto-sellback')?.checked);
         const { provider: bscPub } = await getWorkingProvider(56);
         const owner = normAddr(walletAddress);
-
-        const bscWbnb = WALLET_FROM_TOKENS.find((t) => t.id === 'from-bsc-wbnb');
         const bscRrtr = BASE_TO_TOKENS.find((t) => t.id === 'to-bsc-rrtr');
 
         const bscBaseOnly = BASE_TO_TOKENS.filter(
@@ -1976,11 +1998,13 @@
       async function runStage1BBscNonBaseAndStocks() {
         if (!walletAddress) throw new Error('Connect wallet first.');
         await ensure24hSyncedIfEmpty();
-        const bscAmountStr = (document.getElementById('trade-amount')?.value || '0.0001').trim() || '0.0001';
+        await refreshLiveUsdPrices();
+        const bscWbnb = WALLET_FROM_TOKENS.find((t) => t.id === 'from-bsc-wbnb');
+        const bscUsdStr = (document.getElementById('trade-amount')?.value || '0.10').trim() || '0.10';
+        const bscAmountStr = usdToTokenAmountStr(bscUsdStr, bscWbnb);
         const autoSellBack = Boolean(document.getElementById('chk-auto-sellback')?.checked);
         const { provider: bscPub } = await getWorkingProvider(56);
         const owner = normAddr(walletAddress);
-        const bscWbnb = WALLET_FROM_TOKENS.find((t) => t.id === 'from-bsc-wbnb');
 
         const targets = pick24hTrendingTargets(56, 1, (t) => t.address.toLowerCase() !== bscWbnb.address.toLowerCase());
         if (targets.length === 0) {
@@ -2011,9 +2035,11 @@
 
       async function runStage2APolygonForex() {
         if (!walletAddress) throw new Error('Connect wallet first.');
-        const polyUsdcStr = (document.getElementById('poly-usdc-amount')?.value || '0.10').trim() || '0.10';
-        const autoSellBack = Boolean(document.getElementById('chk-auto-sellback')?.checked);
+        await refreshLiveUsdPrices();
         const polyUsdc = WALLET_FROM_TOKENS.find((t) => t.id === 'from-poly-usdc') || POLY_USDC_TOKEN;
+        const polyUsdInput = (document.getElementById('poly-usdc-amount')?.value || '0.10').trim() || '0.10';
+        const polyUsdcStr = usdToTokenAmountStr(polyUsdInput, polyUsdc);
+        const autoSellBack = Boolean(document.getElementById('chk-auto-sellback')?.checked);
 
         logMsg('=== [STAGE 2A · POLYGON 137 · ROTONROUTER] Checking Forex ↔ RRTRN Pool Pairing ===');
         const owner = normAddr(walletAddress);
@@ -2061,8 +2087,10 @@
       async function runStage2BRobinhoodLoop() {
         if (!walletAddress) throw new Error('Connect wallet first.');
         await ensure24hSyncedIfEmpty();
+        await refreshLiveUsdPrices();
         const autoSellBack = Boolean(document.getElementById('chk-auto-sellback')?.checked);
-        const rhAmtStr = (document.getElementById('rh-weth-amount')?.value || '0.00005').trim() || '0.00005';
+        const rhUsdInput = (document.getElementById('rh-weth-amount')?.value || '0.10').trim() || '0.10';
+        const rhAmtStr = usdToTokenAmountStr(rhUsdInput, RH_EXIT_TOKEN);
         const owner = normAddr(walletAddress);
         const { provider: rhPub } = await getWorkingProvider(4663);
 
@@ -2114,12 +2142,13 @@
       async function runStage2CBscTokenisedStocks() {
         if (!walletAddress) throw new Error('Connect wallet first.');
         await ensure24hSyncedIfEmpty();
+        await refreshLiveUsdPrices();
         const autoSellBack = Boolean(document.getElementById('chk-auto-sellback')?.checked);
-        const bscStockAmtStr = (document.getElementById('eth-weth-amount')?.value || '0.00005').trim() || '0.00005';
+        const bscWbnb = WALLET_FROM_TOKENS.find((t) => t.id === 'from-bsc-wbnb');
+        const bscStockUsdInput = (document.getElementById('eth-weth-amount')?.value || '0.10').trim() || '0.10';
+        const bscStockAmtStr = usdToTokenAmountStr(bscStockUsdInput, bscWbnb);
         const owner = normAddr(walletAddress);
         const { provider: bscPub } = await getWorkingProvider(56);
-
-        const bscWbnb = WALLET_FROM_TOKENS.find((t) => t.id === 'from-bsc-wbnb');
         const stockTargets = pick24hTrendingTargets(56, 1, (t) => Boolean(t.isStock) || isDynamicTokenizedStock(t.symbol, ''));
         const stockTok = stockTargets[0] || pick24hTrendingTargets(56, 1, (t) => t.address.toLowerCase() !== bscWbnb.address.toLowerCase())[0];
 
@@ -2394,11 +2423,11 @@
         const rawAmtInput = isPolyUsdcFrom
           ? (document.getElementById('poly-usdc-amount')?.value || '0.10')
           : isRhFrom
-            ? (document.getElementById('rh-weth-amount')?.value || '0.00005')
+            ? (document.getElementById('rh-weth-amount')?.value || '0.10')
             : isEthFrom
-              ? (document.getElementById('eth-weth-amount')?.value || '0.00004')
-              : (document.getElementById('trade-amount')?.value || '0.0001');
-        const amountStr = String(rawAmtInput).trim() || '0.0001';
+              ? (document.getElementById('eth-weth-amount')?.value || '0.10')
+              : (document.getElementById('trade-amount')?.value || '0.10');
+        const usdInputStr = String(rawAmtInput).trim() || '0.10';
         if (!selectedToToken) {
           logMsg('[MANUAL] Select a To token from the table first.', true);
           return;
@@ -2406,6 +2435,8 @@
         busy = true;
         setActionButtonsLocked(true);
         try {
+          await refreshLiveUsdPrices();
+          const amountStr = usdToTokenAmountStr(usdInputStr, selectedFromToken);
           await runSwap({ fromTok: selectedFromToken, toTok: selectedToToken, amountStr, isSellBack: false });
           await refreshAllBalances();
         } catch (e) {
