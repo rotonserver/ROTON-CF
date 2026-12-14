@@ -597,7 +597,7 @@
         { id: 'to-poly-ausd', category: 'forex', symbol: 'AUSD', address: '0x00000000efe302beaa2b3e6e1b18d08d69a9012a', decimals: 6, chainId: 137, poolAddress: '0x3bfc53d1af11c0d406ce65c15b8ee874b5660110' },
       ];
 
-      const TOKENIZED_STOCK_TICKER_RE = /^(GOOGLX|AAPLX|NVDAX|TSLAX|MSFTX|AMZNX|METAX|COINX|MSTRX|SPYX|QQQX|HOODX|NFLXX|PLTRX|BRK\.BX|BGOOGL|BAAPL|BNVDA|BTSLA|BMSFT|BAMZN|BMETA|BCOIN|BMSTR|CSPX|IB01|GOOGLON|AAPLON|NVDAON|TSLAON|MSFTON|AMZNON|METAON)$/i;
+      const TOKENIZED_STOCK_TICKER_RE = /^(GOOGLX|AAPLX|NVDAX|TSLAX|MSFTX|AMZNX|METAX|COINX|MSTRX|SPYX|QQQX|HOODX|NFLXX|PLTRX|BRK\.BX|BGOOGL|BAAPL|BNVDA|BTSLA|BMSFT|BAMZN|BMETA|BCOIN|BMSTR|CSPX|IB01|GOOGLON|AAPLON|NVDAON|TSLAON|MSFTON|AMZNON|METAON|COINON|MSTRON|SPYON|QQQON|HOODON|NFLXON|PLTRON)$/i;
 
       let dynamicTrendingTokens = [];
       const getAllToTokens = () => [...BASE_TO_TOKENS, ...dynamicTrendingTokens];
@@ -1634,10 +1634,9 @@
       function isDynamicTokenizedStock(symbol, name) {
         const sym = String(symbol || '').trim().toUpperCase();
         const full = `${sym} ${String(name || '')}`.toLowerCase();
-        if (!sym || /^(WBNB|WETH|WPOL|USDT|USDC|BUSD|DAI|WBTC|BNB|POL|ETH)$/.test(sym)) return false;
+        if (!sym || /^(WBNB|WETH|WPOL|USDT|USDC|BUSD|DAI|WBTC|BNB|POL|ETH|CAKE|RRTR|RRTRN)$/.test(sym)) return false;
         if (TOKENIZED_STOCK_TICKER_RE.test(sym)) return true;
-        if (/xstock|backed|tokenized\s*stock|tokenised\s*stock|ondo|equity/i.test(full)) return true;
-        if (/^[A-Z]{2,5}(?:X|ON|B)$/.test(sym)) return true;
+        if (/xstock|backed\s*finance|tokenized\s*stock|tokenised\s*stock|ondo\s*global\s*markets|tokenized\s*equity|tokenised\s*equity/i.test(full)) return true;
         return false;
       }
 
@@ -1681,7 +1680,9 @@
                 poolAddress: validAddr(poolAddr) ? normAddr(poolAddr) : '',
               });
             }
-          } catch (_) {}
+          } catch (dsErr) {
+            logMsg(`[DEX SCREENER STOCK WARN] (${q}): ${dsErr.message}`, true);
+          }
           if (discovered.filter((d) => d.chainId === 56 && d.isStock).length >= 10) break;
         }
 
@@ -1813,7 +1814,9 @@
               }
               break;
             }
-          } catch (_) {}
+          } catch (cgErr) {
+            logMsg(`[CG ROBINHOOD WARN] ${cgErr.message}`, true);
+          }
         }
 
         dynamicTrendingTokens = discovered;
@@ -1905,22 +1908,50 @@
       }
 
       function scoreMomentumToken(t) {
-        const pc1h = Number(t.priceChange1hPct || 0);
-        const pc24h = Number(t.priceChange24hPct || 0);
+        const pc1h = Math.max(-50, Math.min(200, Number(t.priceChange1hPct || 0)));
+        const pc24h = Math.max(-80, Math.min(500, Number(t.priceChange24hPct || 0)));
         const liq = Math.max(1, Number(t.liquidityUsd || 0));
         const vol = Number(t.volume24hUsd || 0);
         const turnover = Math.min(5, vol / liq);
-        return (pc1h * 2.0) + (pc24h * 1.0) + (turnover * 6.0) + Math.log10(liq);
+        return (pc1h * 1.5) + (pc24h * 0.75) + (turnover * 5.0) + (Math.log10(liq) * 4.0);
       }
 
       function pick24hTrendingTargets(chainId, limit = 1, predicate = null) {
-        const trendingPool = dynamicTrendingTokens.filter((t) => t.chainId === chainId && (!predicate || predicate(t)));
-        if (trendingPool.length > 0) {
-          return [...trendingPool]
+        const minLiq = chainId === 4663 ? 1000 : 10000;
+        const allChainTrending = dynamicTrendingTokens.filter((t) => t.chainId === chainId && (!predicate || predicate(t)));
+        const liquidTrending = allChainTrending.filter((t) => Number(t.liquidityUsd || 0) >= minLiq);
+        const pool = liquidTrending.length > 0 ? liquidTrending : allChainTrending;
+        if (pool.length > 0) {
+          return [...pool]
             .sort((a, b) => scoreMomentumToken(b) - scoreMomentumToken(a))
             .slice(0, limit);
         }
         return BASE_TO_TOKENS.filter((t) => t.chainId === chainId && (!predicate || predicate(t))).slice(0, limit);
+      }
+
+      async function verifyKyberRoutableTarget(chainId, tokenInAddr, candidates, amountInWei) {
+        if (!Array.isArray(candidates) || candidates.length === 0) return null;
+        const slug = CHAIN_META[chainId]?.slug;
+        const clientId = (document.getElementById('ks-client-id')?.value || 'RotonBot').trim();
+        for (const cand of candidates) {
+          try {
+            const qs = new URLSearchParams({
+              tokenIn: normAddr(tokenInAddr),
+              tokenOut: normAddr(cand.address),
+              amountIn: amountInWei.toString(),
+              to: normAddr(walletAddress),
+            });
+            const qRes = await fetchWithTimeout(`${KS_BASE_URL}/${slug}/api/v1/routes?${qs.toString()}`, {
+              method: 'GET',
+              headers: { Accept: 'application/json', 'x-client-id': clientId },
+            }, 4500);
+            const qJson = await qRes.json();
+            if (qRes.ok && !qJson?.code && qJson?.data?.routeSummary) {
+              return cand;
+            }
+          } catch (_) {}
+        }
+        return candidates[0];
       }
 
       async function ensureBscWbnbBalance(bscPub, owner, requiredWei) {
@@ -2006,16 +2037,16 @@
         const { provider: bscPub } = await getWorkingProvider(56);
         const owner = normAddr(walletAddress);
 
-        const targets = pick24hTrendingTargets(56, 1, (t) => t.address.toLowerCase() !== bscWbnb.address.toLowerCase());
+        const targets = pick24hTrendingTargets(56, 5, (t) => t.address.toLowerCase() !== bscWbnb.address.toLowerCase());
         if (targets.length === 0) {
           logMsg('[STAGE 1B] No 24h BSC trending tokens available.', true);
           return;
         }
 
-        const target = targets[0];
-        const targetDec = await resolveTokenDecimals(bscPub, target, target.decimals ?? 18);
         const tradeWei = parseUnits(bscAmountStr, 18);
         await ensureBscWbnbBalance(bscPub, owner, tradeWei);
+        const target = await verifyKyberRoutableTarget(56, bscWbnb.address, targets, tradeWei);
+        const targetDec = await resolveTokenDecimals(bscPub, target, target.decimals ?? 18);
 
         logMsg(`=== [STAGE 1B · BSC 56 · 24H TRENDING] Buying ${target.symbol} with ${bscAmountStr} WBNB ===`);
         const prevBal = BigInt(await new Contract(normAddr(target.address), ERC20_ABI, bscPub).balanceOf(owner));
@@ -2062,26 +2093,63 @@
         const desiredPolyWei = parseUnits(polyUsdcStr, polyUsdcDec);
         const tradePolyWei = desiredPolyWei <= startPolyUsdcWei ? desiredPolyWei : startPolyUsdcWei;
 
-        logMsg(
-          `[STAGE 2A · A-B-A] Using A-B-A (USDC → ${polyForex.symbol} → USDC) via RotonRouter pool ${polyForex.poolAddress.slice(0, 10)}…`
-        );
-        const prevForexWei = BigInt(await new Contract(normAddr(polyForex.address), ERC20_ABI, polyPub).balanceOf(owner));
-        await runSwap({ fromTok: polyUsdc, toTok: polyForex, amountStr: formatUnits(tradePolyWei, polyUsdcDec), isSellBack: false, waitReceipt: true });
-        const holdRes = await holdWithPriceAndStopTimer(polyPub, polyForex);
-        const settledForex = await waitForSettledBalance(polyPub, polyForex.address, forexDec, prevForexWei);
-        const acquiredForexWei = settledForex.wei > prevForexWei ? settledForex.wei - prevForexWei : 0n;
-
-        if (acquiredForexWei > 0n && (autoSellBack || holdRes.triggeredTarget || holdRes.stoppedEarly)) {
-          await runSwap({
-            fromTok: polyUsdc,
-            toTok: polyForex,
-            amountStr: formatUnits(acquiredForexWei, forexDec),
-            isSellBack: true,
-            waitReceipt: true,
-          });
+        const polyRrtrn = BASE_TO_TOKENS.find((t) => t.id === 'to-poly-rrtrn');
+        let hasRrtrnPair = false;
+        if (polyRrtrn && validAddr(polyRrtrn.poolAddress)) {
+          try {
+            const rrtrnPair = new Contract(normAddr(polyRrtrn.poolAddress), UNISWAP_V2_PAIR_ABI, polyPub);
+            const [t0, t1, reserves] = await Promise.all([rrtrnPair.token0(), rrtrnPair.token1(), rrtrnPair.getReserves()]);
+            const pairAddrs = [t0.toLowerCase(), t1.toLowerCase()];
+            hasRrtrnPair =
+              pairAddrs.includes(polyForex.address.toLowerCase()) &&
+              pairAddrs.includes(polyRrtrn.address.toLowerCase()) &&
+              BigInt(reserves[0]) > 0n &&
+              BigInt(reserves[1]) > 0n;
+          } catch (_) {}
         }
-        await getWalletPolygonUsdcBalance(owner);
-        logMsg('=== [STAGE 2A COMPLETE (A-B-A)] ===');
+
+        const prevForexWei = BigInt(await new Contract(normAddr(polyForex.address), ERC20_ABI, polyPub).balanceOf(owner));
+        if (hasRrtrnPair) {
+          logMsg(
+            `[STAGE 2A · A-B-RRTR] Paired with RRTRN; routing USDC → ${polyForex.symbol} → RRTRN via RotonRouter...`
+          );
+          await runSwap({ fromTok: polyUsdc, toTok: polyForex, amountStr: formatUnits(tradePolyWei, polyUsdcDec), isSellBack: false, waitReceipt: true });
+          const holdRes = await holdWithPriceAndStopTimer(polyPub, polyForex);
+          const settledForex = await waitForSettledBalance(polyPub, polyForex.address, forexDec, prevForexWei);
+          const acquiredForexWei = settledForex.wei > prevForexWei ? settledForex.wei - prevForexWei : 0n;
+          if (acquiredForexWei > 0n && (autoSellBack || holdRes.triggeredTarget || holdRes.stoppedEarly)) {
+            const forexFromTok = { id: `chain-${polyForex.id}`, symbol: polyForex.symbol, address: polyForex.address, decimals: forexDec, chainId: 137 };
+            await runSwap({
+              fromTok: forexFromTok,
+              toTok: polyRrtrn,
+              amountStr: formatUnits(acquiredForexWei, forexDec),
+              isSellBack: false,
+              waitReceipt: true,
+            });
+          }
+          await getWalletPolygonUsdcBalance(owner);
+          logMsg('=== [STAGE 2A COMPLETE (A-B-RRTR)] ===');
+        } else {
+          logMsg(
+            `[STAGE 2A · A-B-A] Not paired with RRTRN; using A-B-A (USDC → ${polyForex.symbol} → USDC) via RotonRouter pool ${polyForex.poolAddress.slice(0, 10)}…`
+          );
+          await runSwap({ fromTok: polyUsdc, toTok: polyForex, amountStr: formatUnits(tradePolyWei, polyUsdcDec), isSellBack: false, waitReceipt: true });
+          const holdRes = await holdWithPriceAndStopTimer(polyPub, polyForex);
+          const settledForex = await waitForSettledBalance(polyPub, polyForex.address, forexDec, prevForexWei);
+          const acquiredForexWei = settledForex.wei > prevForexWei ? settledForex.wei - prevForexWei : 0n;
+
+          if (acquiredForexWei > 0n && (autoSellBack || holdRes.triggeredTarget || holdRes.stoppedEarly)) {
+            await runSwap({
+              fromTok: polyUsdc,
+              toTok: polyForex,
+              amountStr: formatUnits(acquiredForexWei, forexDec),
+              isSellBack: true,
+              waitReceipt: true,
+            });
+          }
+          await getWalletPolygonUsdcBalance(owner);
+          logMsg('=== [STAGE 2A COMPLETE (A-B-A)] ===');
+        }
       }
 
       async function runStage2BRobinhoodLoop() {
@@ -2112,16 +2180,16 @@
           throw new Error('No WETH Robinhood balance available on Robinhood (4663) for Stage 2B.');
         }
 
-        const rhTargets = pick24hTrendingTargets(4663, 1, (t) => t.address.toLowerCase() !== RH_EXIT_TOKEN.address.toLowerCase());
+        const rhTargets = pick24hTrendingTargets(4663, 5, (t) => t.address.toLowerCase() !== RH_EXIT_TOKEN.address.toLowerCase());
         if (rhTargets.length === 0) {
           logMsg('[STAGE 2B] No Robinhood target tokens available.', true);
           return;
         }
 
-        const targetTok = rhTargets[0];
-        const targetDec = await resolveTokenDecimals(rhPub, targetTok, targetTok.decimals ?? 18);
         const useWei = desiredRhWei <= rhWethWei ? desiredRhWei : rhWethWei;
         const useAmtStr = formatUnits(useWei, rhWethDec);
+        const targetTok = await verifyKyberRoutableTarget(4663, RH_EXIT_TOKEN.address, rhTargets, useWei);
+        const targetDec = await resolveTokenDecimals(rhPub, targetTok, targetTok.decimals ?? 18);
 
         logMsg(`=== [STAGE 2B · ROBINHOOD 4663 · 24H TRENDING] Buying ${targetTok.symbol} with ${useAmtStr} WETH ===`);
         const prevTargetBal = BigInt(await new Contract(normAddr(targetTok.address), ERC20_ABI, rhPub).balanceOf(owner));
@@ -2149,8 +2217,13 @@
         const bscStockAmtStr = usdToTokenAmountStr(bscStockUsdInput, bscWbnb);
         const owner = normAddr(walletAddress);
         const { provider: bscPub } = await getWorkingProvider(56);
-        const stockTargets = pick24hTrendingTargets(56, 1, (t) => Boolean(t.isStock) || isDynamicTokenizedStock(t.symbol, ''));
-        const stockTok = stockTargets[0] || pick24hTrendingTargets(56, 1, (t) => t.address.toLowerCase() !== bscWbnb.address.toLowerCase())[0];
+        const desiredWei = parseUnits(bscStockAmtStr, 18);
+        await ensureBscWbnbBalance(bscPub, owner, desiredWei);
+        const stockCandidates = pick24hTrendingTargets(56, 5, (t) => Boolean(t.isStock) || isDynamicTokenizedStock(t.symbol, ''));
+        const fallbackCandidates = stockCandidates.length > 0
+          ? stockCandidates
+          : pick24hTrendingTargets(56, 5, (t) => t.address.toLowerCase() !== bscWbnb.address.toLowerCase());
+        const stockTok = await verifyKyberRoutableTarget(56, bscWbnb.address, fallbackCandidates, desiredWei);
 
         if (!stockTok) {
           logMsg('[STAGE 2C] No BSC tokenised stock or trending tokens found.', true);
@@ -2158,8 +2231,6 @@
         }
 
         const stockDec = await resolveTokenDecimals(bscPub, stockTok, stockTok.decimals ?? 18);
-        const desiredWei = parseUnits(bscStockAmtStr, 18);
-        await ensureBscWbnbBalance(bscPub, owner, desiredWei);
 
         logMsg(`=== [STAGE 2C · BSC 56 · TOKENISED STOCK] Buying ${stockTok.symbol} with ${bscStockAmtStr} WBNB ===`);
         const prevStockBal = BigInt(await new Contract(normAddr(stockTok.address), ERC20_ABI, bscPub).balanceOf(owner));
