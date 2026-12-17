@@ -17,6 +17,14 @@
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <div class="flex items-center gap-2.5 pr-1">
+                        <a href="https://rotonserver.github.io/rotonwallet/" target="_blank" rel="noopener noreferrer" aria-label="Open Roton Wallet" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 hover:border-emerald-400 hover:bg-emerald-900/50 transition">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+                <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/>
+                <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>
+              </svg>
+              <span>Roton Wallet</span>
+            </a>
+
             <a href="https://discord.gg/2yeZHSzt9e" target="_blank" rel="noopener noreferrer" aria-label="Join our Discord" class="inline-flex items-center justify-center rounded-lg border border-slate-800 bg-slate-900/90 p-1.5 hover:border-indigo-500/60 hover:bg-slate-800 transition">
               <svg width="24" height="24" viewBox="0 0 127.14 96.36" fill="#5865F2" xmlns="http://www.w3.org/2000/svg">
                 <path d="M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.79,32.65-1.71,56.6.54,80.21h0A105.73,105.73,0,0,0,32.71,96.36,77.7,77.7,0,0,0,39.6,85.25a68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1A105.25,105.25,0,0,0,126.6,80.22h0C129.24,52.84,122.09,29.11,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.25,60,73.25,53s5-12.74,11.44-12.74S96.23,46,96.12,53,91.08,65.69,84.69,65.69Z"/>
@@ -45,7 +53,7 @@
           <div class="text-slate-300">
             • <b>24h Trending Auto-Sync:</b> Discovers live 24h trending tokens on BSC (56), Robinhood (4663), and Tokenised Stocks on BSC (56) without requiring pre-held balances.<br />
             • <b>Stage 1A / 1B (BSC Base &amp; 24h Non-Base):</b> Routes V2 swaps through <span class="font-mono text-amber-300">RotonRouter</span> with KyberSwap fallback.<br />
-            • <b>Stage 2A (Polygon Forex Enroute):</b> Uses upgraded <span class="font-mono text-purple-300">RotonRouter</span> (<span class="font-mono">0xa036...26e</span>); runs <span class="font-mono">A-B-RRTR</span> when paired, or <span class="font-mono">A-B-A</span>.<br />
+            • <b>Stage 2A (Polygon Forex Enroute):</b> Uses upgraded <span class="font-mono text-purple-300">RotonRouter</span> (<span class="font-mono">0xc1db...ae76</span>); runs <span class="font-mono">A-B-RRTR</span> when paired, or <span class="font-mono">A-B-A</span>.<br />
             • <b>Stage 2B (Robinhood 4663) &amp; Stage 2C (BSC Stocks):</b> Bumps gas fees on chain 4663 sell-backs and targets 24h BSC tokenised stocks.
           </div>
         </div>
@@ -298,11 +306,11 @@
               <b>Modular Sub-Stages:</b> Run one focused stage at a time or all sequentially. Uses 24h trending tokens directly without needing prior wallet holdings.
             </div>
             <button id="btn-run-auto" type="button" disabled class="rounded-lg border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer">
-              Run All Stages (1A → 1B → 2A → 2B → 2C)
+              Run All Stages (1A → 1B → 2A → 2B → 2C → 2D)
             </button>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
             <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-3 flex flex-col justify-between gap-2">
               <div>
                 <div class="text-[11px] font-mono text-amber-400">STAGE 1A · BSC (56)</div>
@@ -355,6 +363,17 @@
               </div>
               <button id="btn-run-s2c" type="button" disabled class="stage-auto-btn w-full rounded-lg bg-indigo-400 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-indigo-300 disabled:opacity-40 cursor-pointer">
                 Run Stage 2C (BSC Stocks)
+              </button>
+            </div>
+
+            <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-3 flex flex-col justify-between gap-2">
+              <div>
+                <div class="text-[11px] font-mono text-indigo-300">STAGE 2D · ETHEREUM (1)</div>
+                <div class="text-xs font-semibold text-white mt-0.5">24h ETH Trending</div>
+                <div class="text-[11px] text-slate-400 mt-1">Swaps ETH/WETH into top 24h Ethereum trending token via KyberSwap.</div>
+              </div>
+              <button id="btn-run-s2d" type="button" disabled class="stage-auto-btn w-full rounded-lg bg-blue-400 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-blue-300 disabled:opacity-40 cursor-pointer">
+                Run Stage 2D (Ethereum)
               </button>
             </div>
           </div>
@@ -506,7 +525,7 @@
           nativeSymbol: 'BNB',
           chainHex: '0x38',
           rpcs: ['https://bsc-dataseed.binance.org/', 'https://bsc-rpc.publicnode.com', 'https://bsc-dataseed1.defibit.io/'],
-          rotonRouter: '0x6c1F7E61Ce370414807e2a8Dd7a746F00dc7B56B',
+          rotonRouter: '0xE16164955FeDF637E87CEa8aE193CD65be5CCeC5',
           wrappedSymbol: 'WBNB',
           wrappedAddress: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
           usdtAddress: '0x55d398326f99059ff775485246999027b3197955',
@@ -520,7 +539,7 @@
           nativeSymbol: 'POL',
           chainHex: '0x89',
           rpcs: ['https://polygon-bor-rpc.publicnode.com'],
-          rotonRouter: '0xa0365E4360e4Fc0Cf08597fAf5d72A384DdEf26e',
+          rotonRouter: '0xc1db80f6de524fd6ccf828f3c2a38778158aae76',
           wrappedSymbol: 'WPOL',
           wrappedAddress: '0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270',
           usdtAddress: null,
@@ -534,7 +553,7 @@
           nativeSymbol: 'ETH',
           chainHex: '0x1237',
           rpcs: ['https://rpc.mainnet.chain.robinhood.com', 'https://robinhood-rpc.publicnode.com'],
-          rotonRouter: null,
+          rotonRouter: '0x1689A14Ff17823fcb8bF8a41B15486910C4B88Fe',
           wrappedSymbol: 'WETH',
           wrappedAddress: '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73',
           usdtAddress: null,
@@ -595,6 +614,9 @@
         { id: 'to-poly-tgbp', category: 'forex', symbol: 'tGBP', address: '0x27f6c8289550fce67f6b50bed1f519966afe5287', decimals: 18, chainId: 137, poolAddress: '0x6544D193189245dFFf1edf77fBcF44F8bB38d820' },
         { id: 'to-poly-xsgd', category: 'forex', symbol: 'XSGD', address: '0x769434dca8b37780d87a42cb9839d34c5f0212b7', decimals: 6, chainId: 137, poolAddress: '0xd348735289d866d23019bf9b85b760210a0431c5' },
         { id: 'to-poly-ausd', category: 'forex', symbol: 'AUSD', address: '0x00000000efe302beaa2b3e6e1b18d08d69a9012a', decimals: 6, chainId: 137, poolAddress: '0x3bfc53d1af11c0d406ce65c15b8ee874b5660110' },
+        { id: 'to-eth-weth', category: 'base', symbol: 'WETH', address: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2', decimals: 18, chainId: 1, poolAddress: '0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640' },
+        { id: 'to-eth-usdc', category: 'base', symbol: 'USDC', address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', decimals: 6, chainId: 1, poolAddress: '0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640' },
+        { id: 'to-eth-usdt', category: 'base', symbol: 'USDT', address: '0xdAC17F958D2ee523a2206206994597C13D831ec7', decimals: 6, chainId: 1, poolAddress: '0x4e68Ccd3E89f51C3074ca5072bbAC773960dFa36' },
       ];
 
       const TOKENIZED_STOCK_TICKER_RE = /^(GOOGLX|AAPLX|NVDAX|TSLAX|MSFTX|AMZNX|METAX|COINX|MSTRX|SPYX|QQQX|HOODX|NFLXX|PLTRX|BRK\.BX|BGOOGL|BAAPL|BNVDA|BTSLA|BMSFT|BAMZN|BMETA|BCOIN|BMSTR|CSPX|IB01|GOOGLON|AAPLON|NVDAON|TSLAON|MSFTON|AMZNON|METAON|COINON|MSTRON|SPYON|QQQON|HOODON|NFLXON|PLTRON)$/i;
@@ -660,6 +682,7 @@
         'btn-run-s2a',
         'btn-run-s2b',
         'btn-run-s2c',
+        'btn-run-s2d',
         'btn-wrap-execute',
       ];
 
@@ -1174,8 +1197,9 @@
 
       function getEngineLabelForToken(token) {
         if (!token) return '—';
-        if (token.chainId === 137 && validAddr(token.poolAddress)) return 'RotonRouter (0xa036...26e)';
-        if (token.chainId === 56 && validAddr(token.poolAddress)) return 'RotonRouter (0.05%)';
+        if (token.chainId === 137 && validAddr(token.poolAddress)) return 'RotonRouter (0xc1db...ae76)';
+        if (token.chainId === 56 && validAddr(token.poolAddress)) return 'RotonRouter (0xE161...eC5)';
+        if (token.chainId === 4663 && validAddr(token.poolAddress)) return 'RotonRouter (0x1689...8Fe)';
         return 'KyberSwap Aggregator';
       }
 
@@ -1562,7 +1586,7 @@
 
         let txHash = null;
         let usedEngine = 'KyberSwap';
-        const canUseRoton = !forceKyber && !toTok.isStock && !toTok.useMetaMaskSwap && chainId !== 4663 && validAddr(toTok.poolAddress) && validAddr(CHAIN_META[chainId]?.rotonRouter);
+        const canUseRoton = !forceKyber && !toTok.isStock && !toTok.useMetaMaskSwap && validAddr(toTok.poolAddress) && validAddr(CHAIN_META[chainId]?.rotonRouter);
 
         if (canUseRoton) {
           try {
@@ -1817,6 +1841,48 @@
           } catch (cgErr) {
             logMsg(`[CG ROBINHOOD WARN] ${cgErr.message}`, true);
           }
+        }
+
+        try {
+          const ethGtRes = await fetchWithTimeout(`${GT_PUBLIC_BASE}/networks/eth/trending_pools?duration=24h&include=base_token,quote_token`, {
+            headers: { Accept: 'application/json;version=20230203' },
+          }, 5000);
+          if (ethGtRes.ok) {
+            const ethGtJson = await ethGtRes.json();
+            const includedMap = new Map();
+            (ethGtJson.included || []).forEach((inc) => includedMap.set(inc.id, inc.attributes || {}));
+            for (const pool of ethGtJson.data || []) {
+              const attr = pool.attributes || {};
+              const poolAddr = attr.address || String(pool.id || '').replace(/^eth_/i, '');
+              const baseRelId = pool.relationships?.base_token?.data?.id;
+              const baseAttr = includedMap.get(baseRelId) || {};
+              const tokenAddr = baseAttr.address || (baseRelId ? baseRelId.replace(/^eth_/i, '') : null);
+              const symbol = (baseAttr.symbol || attr.name?.split('/')[0] || '').trim();
+              const reserveUsd = Number(attr.reserve_in_usd || 0);
+              if (!validAddr(tokenAddr) || !symbol || reserveUsd < 5000) continue;
+              const k = keyFor(1, tokenAddr);
+              if (seenAddrs.has(k)) continue;
+              seenAddrs.add(k);
+              discovered.push({
+                id: `gt-eth-${tokenAddr.slice(2, 10).toLowerCase()}`,
+                category: 'nonbase',
+                trending: true,
+                isStock: false,
+                useMetaMaskSwap: false,
+                symbol: symbol.toUpperCase(),
+                address: normAddr(tokenAddr),
+                decimals: Number(baseAttr.decimals ?? 18),
+                chainId: 1,
+                liquidityUsd: reserveUsd,
+                volume24hUsd: Number(attr.volume_usd?.h24 || 0),
+                priceChange1hPct: Number(attr.price_change_percentage?.h1 || 0),
+                priceChange24hPct: Number(attr.price_change_percentage?.h24 || 0),
+                poolAddress: validAddr(poolAddr) ? normAddr(poolAddr) : '',
+              });
+            }
+          }
+        } catch (ethErr) {
+          logMsg(`[GT ETH WARN] ${ethErr.message}`, true);
         }
 
         dynamicTrendingTokens = discovered;
@@ -2253,12 +2319,68 @@
         logMsg('=== [STAGE 2C COMPLETE] ===');
       }
 
+      async function runStage2DEthereum() {
+        if (!walletAddress) throw new Error('Connect wallet first.');
+        await ensure24hSyncedIfEmpty();
+        await refreshLiveUsdPrices();
+        const autoSellBack = Boolean(document.getElementById('chk-auto-sellback')?.checked);
+        const ethWeth = WALLET_FROM_TOKENS.find((t) => t.id === 'from-eth-weth');
+        const ethUsdInput = (document.getElementById('eth-weth-amount')?.value || '0.10').trim() || '0.10';
+        const ethAmtStr = usdToTokenAmountStr(ethUsdInput, ethWeth);
+        const owner = normAddr(walletAddress);
+        const { provider: ethPub } = await getWorkingProvider(1);
+
+        const wethAddr = normAddr(CHAIN_META[1].wrappedAddress);
+        let wethWei = BigInt(await new Contract(wethAddr, ERC20_ABI, ethPub).balanceOf(owner));
+        const desiredWei = parseUnits(ethAmtStr, 18);
+        if (wethWei < desiredWei) {
+          const shortfall = desiredWei - wethWei;
+          const natEthWei = BigInt(await ethPub.getBalance(owner));
+          const gasReserve = parseUnits('0.0005', 18);
+          if (natEthWei > shortfall + gasReserve) {
+            logMsg(`[AUTO-WRAP ETH] Wrapping ${Number(formatUnits(shortfall, 18)).toFixed(6)} ETH → WETH...`);
+            await wrapNativeOnChain(1, shortfall);
+            wethWei = BigInt(await new Contract(wethAddr, ERC20_ABI, ethPub).balanceOf(owner));
+          }
+          await assertBalanceOrTopUp(1, wethAddr, 'WETH', 18, desiredWei);
+        }
+
+        const ethTargets = pick24hTrendingTargets(1, 5, (t) => t.address.toLowerCase() !== wethAddr.toLowerCase());
+        if (ethTargets.length === 0) {
+          logMsg('[STAGE 2D] No Ethereum (1) trending or base tokens found.', true);
+          return;
+        }
+        const targetTok = await verifyKyberRoutableTarget(1, wethAddr, ethTargets, desiredWei);
+        const targetDec = await resolveTokenDecimals(ethPub, targetTok, targetTok.decimals ?? 18);
+
+        logMsg(`=== [STAGE 2D · ETHEREUM 1 · 24H TRENDING] Buying ${targetTok.symbol} with ${ethAmtStr} WETH ===`);
+        const prevBal = BigInt(await new Contract(normAddr(targetTok.address), ERC20_ABI, ethPub).balanceOf(owner));
+        await runSwap({ fromTok: ethWeth, toTok: targetTok, amountStr: ethAmtStr, isSellBack: false, waitReceipt: true, forceKyber: true });
+
+        const holdRes = await holdWithPriceAndStopTimer(ethPub, targetTok);
+        const settled = await waitForSettledBalance(ethPub, targetTok.address, targetDec, prevBal);
+        const acquiredWei = settled.wei > prevBal ? settled.wei - prevBal : 0n;
+
+        if (acquiredWei > 0n && (autoSellBack || holdRes.triggeredTarget || holdRes.stoppedEarly)) {
+          await runSwap({
+            fromTok: ethWeth,
+            toTok: targetTok,
+            amountStr: formatUnits(acquiredWei, targetDec),
+            isSellBack: true,
+            waitReceipt: true,
+            forceKyber: true,
+          });
+        }
+        logMsg('=== [STAGE 2D COMPLETE] ===');
+      }
+
       async function runAllStagesSequentially() {
         await runStage1ABscBase();
         await runStage1BBscNonBaseAndStocks();
         await runStage2APolygonForex();
         await runStage2BRobinhoodLoop();
         await runStage2CBscTokenisedStocks();
+        await runStage2DEthereum();
         logMsg('=== [ALL STAGES COMPLETE] ===');
       }
 
@@ -2341,7 +2463,11 @@
           const inWallet = hasTokenInWallet(t);
           const catLabel = t.isStock ? 'STOCK · 24H' : isRh ? 'RH · 24H' : t.trending ? 'CG/TRENDING' : t.category;
           const catColor = t.isStock ? 'text-fuchsia-300' : isRh ? 'text-sky-300' : t.trending ? 'text-cyan-300' : 'text-amber-300';
-          const engineText = isRh ? 'KyberSwap (→Poly USDC)' : isAgg ? 'KyberSwap Agg' : 'RotonRouter';
+          const engineText = isRh ? (validAddr(t.poolAddress) ? 'RotonRouter (RH)' : 'KyberSwap (→Poly USDC)') : isAgg ? 'KyberSwap Agg' : 'RotonRouter';
+          const dsSlug = CHAIN_META[t.chainId]?.slug || 'bsc';
+          const chartUrl = t.poolAddress
+            ? `https://dexscreener.com/${dsSlug}/${t.poolAddress}`
+            : `https://dexscreener.com/${dsSlug}/${t.address}`;
 
           const tr = document.createElement('tr');
           tr.className = 'hover:bg-slate-900/80';
@@ -2352,11 +2478,14 @@
             <td class="px-3 py-2.5 font-mono ${isAgg ? 'text-sky-400' : 'text-emerald-400'}">${engineText}</td>
             <td class="px-3 py-2.5 font-mono text-slate-400">${t.poolAddress ? `${t.poolAddress.slice(0, 8)}…` : 'Auto Route'}</td>
             <td class="px-3 py-2.5">
-              ${
-                inWallet
-                  ? `<button type="button" class="action-btn rounded bg-emerald-500 px-3 py-1 text-[11px] font-bold text-slate-950 hover:bg-emerald-400 cursor-pointer">Select</button>`
-                  : `<button type="button" class="action-btn rounded bg-amber-400 px-3 py-1 text-[11px] font-bold text-slate-950 hover:bg-amber-300 cursor-pointer">Add Token</button>`
-              }
+              <div class="flex items-center gap-1.5">
+                ${
+                  inWallet
+                    ? `<button type="button" class="action-btn rounded bg-emerald-500 px-3 py-1 text-[11px] font-bold text-slate-950 hover:bg-emerald-400 cursor-pointer">Select</button>`
+                    : `<button type="button" class="action-btn rounded bg-amber-400 px-3 py-1 text-[11px] font-bold text-slate-950 hover:bg-amber-300 cursor-pointer">Add Token</button>`
+                }
+                <a href="${chartUrl}" target="_blank" rel="noopener noreferrer" title="View Live Chart" class="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition">Chart ↗</a>
+              </div>
             </td>
           `;
 
@@ -2405,6 +2534,7 @@
       document.getElementById('btn-run-s2a').onclick = () => runGuardedStage(runStage2APolygonForex);
       document.getElementById('btn-run-s2b').onclick = () => runGuardedStage(runStage2BRobinhoodLoop);
       document.getElementById('btn-run-s2c').onclick = () => runGuardedStage(runStage2CBscTokenisedStocks);
+      document.getElementById('btn-run-s2d').onclick = () => runGuardedStage(runStage2DEthereum);
       document.getElementById('btn-run-auto').onclick = () => runGuardedStage(runAllStagesSequentially);
 
       document.querySelectorAll('.wrap-chain-btn').forEach((btn) => {
